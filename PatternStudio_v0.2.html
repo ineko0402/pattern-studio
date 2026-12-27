@@ -236,17 +236,18 @@ function junctionMarkup(p,directions,radius,width,seed){
   let angle=b.angle-a.angle;if(angle<=0)angle+=Math.PI*2;
   if(angle>=Math.PI-0.001)continue;
   const variation=0.85+random()*0.3,half=width*0.5;
-  // Narrow angles need a longer taper to emerge from the overlapping strokes.
-  // Mesh edges also supply their length so ink cannot reach the next node.
+  // A sharp wedge needs more length, but extrapolating far along the tangent
+  // can leave a spike when the actual line curves away. Keep the transition
+  // local to the stroke width and shorter than the neighbouring mesh edges.
   const sharpness=Math.max(0,1-angle/(Math.PI/2));
   const requested=Math.max(radius*(1+0.7*sharpness),half/Math.tan(angle/2)*(1+0.8*Math.min(1,radius/Math.max(width,1))));
-  const reach=Math.min(radius*4+width,a.limit,b.limit,requested*variation);
-  const inset=Math.min(half*0.88,reach*Math.tan(angle/2)*0.8);
+  const reach=Math.min(radius*4+width,width*(1.30+0.70*sharpness),a.limit,b.limit,requested*variation);
+  const inset=Math.min(half*0.72,reach*Math.tan(angle/2)*0.65);
   const ax=p.x+a.x*reach-a.y*inset,ay=p.y+a.y*reach+a.x*inset;
   const bx=p.x+b.x*reach+b.y*inset,by=p.y+b.y*reach-b.x*inset;
   // Keep the taper inside each stroke, while giving the ink between the
   // strokes enough area to remain visible at normal preview scale.
-  const ca=0.20+random()*0.14,cb=0.20+random()*0.14;
+  const ca=0.28+random()*0.12,cb=0.28+random()*0.12;
   d+='M'+fmt(p.x)+' '+fmt(p.y)+' L'+fmt(ax)+' '+fmt(ay)+' C'+fmt(ax-a.x*reach*ca)+' '+fmt(ay-a.y*reach*ca)+' '+fmt(bx-b.x*reach*cb)+' '+fmt(by-b.y*reach*cb)+' '+fmt(bx)+' '+fmt(by)+' Z';
  }
  return d?'<path data-junction="true" fill="currentColor" stroke="currentColor" d="'+d+'"/>':'';
