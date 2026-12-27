@@ -18,7 +18,7 @@ function uncached(doc) {
 }
 
 test('cached SVG matches fresh rendering after geometry and style edits', () => {
-  for (const type of ['wave', 'line', 'circle', 'mesh']) {
+  for (const type of ['wave', 'line', 'linePattern', 'circle', 'mesh']) {
     for (const visualSpacing of [false, true]) {
       const layer = type === 'wave' ? api.newLayer() : api.newTypedLayer(type, 1);
       Object.assign(layer, {
@@ -46,7 +46,7 @@ test('cached SVG matches fresh rendering after geometry and style edits', () => 
 });
 
 test('grid paths are reused for width changes unless geometry depends on width', () => {
-  const l = api.newTypedLayer('line', 1);
+  const l = api.newTypedLayer('linePattern', 1);
   Object.assign(l, {divisionDirection: 'grid', divisionShape: 'organic', divisionJunction: 80, visualSpacing: false});
   const doc = {background: '#ffffff', transparent: false, layers: [l]};
   uncached(doc);
@@ -65,7 +65,7 @@ test('grid paths are reused for width changes unless geometry depends on width',
 });
 
 test('legacy junction values round-trip without adding junction geometry', () => {
-  for (const type of ['line', 'mesh']) {
+  for (const type of ['line', 'linePattern', 'mesh']) {
     const layer = api.newTypedLayer(type, 1);
     Object.assign(layer, {seed: 321, divisionDirection: 'grid', divisionShape: 'organic', meshDensity: 6, meshJunction: 0, divisionJunction: 0});
     const plain = api.svgMarkup({background: '#ffffff', transparent: false, layers: [layer]});
@@ -79,6 +79,35 @@ test('legacy junction values round-trip without adding junction geometry', () =>
     assert.ok(!plain.includes('data-junction'));
     assert.equal(doc.layers[0].seed, 321);
   }
+});
+
+test('legacy divided lines migrate to line patterns without changing SVG', () => {
+  for (const shape of ['straight', 'regular', 'organic']) {
+    for (const direction of ['vertical', 'horizontal', 'grid']) {
+      const layer = api.newTypedLayer('line', 1);
+      Object.assign(layer, {lineMode: 'division', divisionShape: shape, divisionDirection: direction,
+        divisionsX: 6, divisionsY: 7, seed: 8123, width: 12, outline: true, shadow: true});
+      const oldDoc = {version: 1, background: '#ffffff', transparent: false, layers: [layer]};
+      const oldSvg = api.svgMarkup(oldDoc);
+      const migrated = api.normalize(JSON.parse(JSON.stringify(oldDoc)));
+      assert.equal(migrated.layers[0].type, 'linePattern');
+      assert.equal(migrated.layers[0].seed, 8123);
+      assert.equal(api.svgMarkup(migrated), oldSvg);
+      assert.equal(api.svgMarkup(api.normalize(JSON.parse(JSON.stringify(migrated)))), oldSvg);
+    }
+  }
+  const placed = api.newTypedLayer('line', 1);
+  assert.equal(placed.lineMode, 'repeat');
+  assert.equal(api.normalize({version: 1, layers: [placed]}).layers[0].type, 'line');
+  assert.equal(api.newTypedLayer('linePattern', 1).lineMode, 'division');
+});
+
+test('old mesh keeps its legacy rendering and new mesh uses natural curves', () => {
+  const oldMesh = api.newTypedLayer('mesh', 1);
+  delete oldMesh.meshStyle;
+  const loaded = api.normalize({version: 1, layers: [oldMesh]}).layers[0];
+  assert.equal(loaded.meshStyle, 'legacy');
+  assert.equal(api.newTypedLayer('mesh', 1).meshStyle, 'natural');
 });
 
 test('preview frames coalesce and latest state is persisted on change or page hide', () => {
