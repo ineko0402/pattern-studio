@@ -45,18 +45,16 @@ test('cached SVG matches fresh rendering after geometry and style edits', () => 
   }
 });
 
-test('grid intersections are reused for width changes unless geometry depends on width', () => {
+test('grid paths are reused for width changes unless geometry depends on width', () => {
   const l = api.newTypedLayer('line', 1);
   Object.assign(l, {divisionDirection: 'grid', divisionShape: 'organic', divisionJunction: 80, visualSpacing: false});
   const doc = {background: '#ffffff', transparent: false, layers: [l]};
   uncached(doc);
   const entry = [...api.divisionPathCache.values()][0];
-  assert.ok(entry.hits.length);
-  const hits = entry.hits;
+  assert.ok(entry.markup.length);
   l.width++;
   api.svgMarkup(doc);
   assert.equal([...api.divisionPathCache.values()][0], entry);
-  assert.equal(entry.hits, hits);
   l.visualSpacing = true;
   api.svgMarkup(doc);
   const count = api.divisionPathCache.size;
@@ -64,6 +62,23 @@ test('grid intersections are reused for width changes unless geometry depends on
   api.svgMarkup(doc);
   assert.equal(api.divisionPathCache.size, count + 1);
   assert.equal(api.svgMarkup(doc), uncached(doc));
+});
+
+test('legacy junction values round-trip without adding junction geometry', () => {
+  for (const type of ['line', 'mesh']) {
+    const layer = api.newTypedLayer(type, 1);
+    Object.assign(layer, {seed: 321, divisionDirection: 'grid', divisionShape: 'organic', meshDensity: 6, meshJunction: 0, divisionJunction: 0});
+    const plain = api.svgMarkup({background: '#ffffff', transparent: false, layers: [layer]});
+    layer.meshJunction = 73;
+    layer.divisionJunction = 81;
+    const doc = api.normalize({version: 1, background: '#ffffff', layers: [layer]});
+    assert.equal(doc.layers[0].meshJunction, 73);
+    assert.equal(doc.layers[0].divisionJunction, 81);
+    assert.equal(api.svgMarkup(doc), plain);
+    assert.equal(api.svgMarkup(api.normalize(JSON.parse(JSON.stringify(doc)))), plain);
+    assert.ok(!plain.includes('data-junction'));
+    assert.equal(doc.layers[0].seed, 321);
+  }
 });
 
 test('preview frames coalesce and latest state is persisted on change or page hide', () => {

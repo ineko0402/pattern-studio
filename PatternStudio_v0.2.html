@@ -57,7 +57,8 @@ const SIZE=720, KEY='pattern-studio-v01';
 const $=id=>document.getElementById(id);
 const clone=x=>JSON.parse(JSON.stringify(x));
 const newLayer=(n=1)=>({type:'wave',name:'波線 '+n,visible:true,seed:8241+n,orientation:'vertical',waveMode:'organic',variation:80,spacing:48,jitter:20,amplitude:11,wavelength:180,offset:0,keepSpacing:true,visualSpacing:false,clearance:2,stroke:'#242424',width:7,opacity:100,outline:true,outlineColor:'#ffffff',outlineWidth:2,shadow:true,shadowColor:'#4d7594',shadowOpacity:52,shadowX:5,shadowY:4,shadowBlur:2});
-const newTypedLayer=(type,n)=>({...newLayer(n),type,name:({wave:'波線',line:'直線',circle:'円',mesh:'三角網目'})[type]+' '+n,x1:120,y1:360,x2:600,y2:360,cx:360,cy:360,radius:160,columns:1,rows:1,spacingX:80,spacingY:80,positionJitter:0,lineMode:'division',divisionDirection:'vertical',divisionShape:'straight',divisionsX:8,divisionsY:8,divisionJitter:0,divisionJunction:0,phaseVariation:0,meshDensity:5,meshJitter:55,meshCurve:40,meshStyle:'natural',meshJunction:30});
+// Legacy junction values remain in project JSON for a non-destructive round trip.
+const newTypedLayer=(type,n)=>({...newLayer(n),type,name:({wave:'波線',line:'直線',circle:'円',mesh:'三角網目'})[type]+' '+n,x1:120,y1:360,x2:600,y2:360,cx:360,cy:360,radius:160,columns:1,rows:1,spacingX:80,spacingY:80,positionJitter:0,lineMode:'division',divisionDirection:'vertical',divisionShape:'straight',divisionsX:8,divisionsY:8,divisionJitter:0,divisionJunction:0,phaseVariation:0,meshDensity:5,meshJitter:55,meshCurve:40,meshStyle:'natural',meshJunction:0});
 const initial=()=>({version:1,background:'#ffffff',transparent:false,layers:[{...newLayer(),spacing:72,jitter:25,amplitude:52,wavelength:300,variation:85,stroke:'#18506b',width:2,outline:false,shadow:false}]});
 const ranges={variation:[0,100],spacing:[12,140],jitter:[0,48],amplitude:[0,65],wavelength:[40,400],offset:[-150,150],width:[1,40],opacity:[0,100],outlineWidth:[0,20],shadowOpacity:[0,100],shadowX:[-35,35],shadowY:[-35,35],shadowBlur:[0,16],seed:[0,2147483647],x1:[0,720],y1:[0,720],x2:[0,720],y2:[0,720],cx:[0,720],cy:[0,720],radius:[1,720],columns:[1,20],rows:[1,20],spacingX:[-720,720],spacingY:[-720,720],positionJitter:[0,200],divisionsX:[1,40],divisionsY:[1,40],divisionJitter:[0,100],divisionJunction:[0,100],phaseVariation:[0,100],clearance:[0,40],meshDensity:[2,12],meshJitter:[0,100],meshCurve:[0,100],meshJunction:[0,100]};
 const colors=['stroke','outlineColor','shadowColor'];
@@ -222,83 +223,16 @@ function repeatGeometry(l,element){
  }
  return result.join('');
 }
-// Fill the gaps between adjacent strokes with tapered ink, keeping the ends
-// inside the strokes. A junction-local stream makes variations repeatable.
-function junctionMarkup(p,directions,radius,width,seed){
- const fmt=v=>v.toFixed(2),arms=[];
- for(const d of directions){const length=Math.hypot(d.x,d.y);if(length<1e-9)continue;const x=d.x/length,y=d.y/length,angle=Math.atan2(y,x);if(!arms.some(a=>a.x*x+a.y*y>0.9999))arms.push({x,y,angle,limit:d.limit??Infinity})}
- if(arms.length<2||radius<=0)return '';
- arms.sort((a,b)=>a.angle-b.angle);
- const random=rng((seed^Math.imul(Math.round(p.x*100),0x9e3779b1)^Math.imul(Math.round(p.y*100),0x85ebca6b))>>>0);
- let d='';
- for(let i=0;i<arms.length;i++){
-  const a=arms[i],b=arms[(i+1)%arms.length];
-  let angle=b.angle-a.angle;if(angle<=0)angle+=Math.PI*2;
-  if(angle>=Math.PI-0.001)continue;
-  const variation=0.85+random()*0.3,half=width*0.5;
-  // A sharp wedge needs more length, but extrapolating far along the tangent
-  // can leave a spike when the actual line curves away. Keep the transition
-  // local to the stroke width and shorter than the neighbouring mesh edges.
-  const sharpness=Math.max(0,1-angle/(Math.PI/2));
-  const requested=Math.max(radius*(1+0.7*sharpness),half/Math.tan(angle/2)*(1+0.8*Math.min(1,radius/Math.max(width,1))));
-  const reach=Math.min(radius*4+width,width*(1.30+0.70*sharpness),a.limit,b.limit,requested*variation);
-  const inset=Math.min(half*0.72,reach*Math.tan(angle/2)*0.65);
-  const ax=p.x+a.x*reach-a.y*inset,ay=p.y+a.y*reach+a.x*inset;
-  const bx=p.x+b.x*reach+b.y*inset,by=p.y+b.y*reach-b.x*inset;
-  // Keep the taper inside each stroke, while giving the ink between the
-  // strokes enough area to remain visible at normal preview scale.
-  const ca=0.28+random()*0.12,cb=0.28+random()*0.12;
-  d+='M'+fmt(p.x)+' '+fmt(p.y)+' L'+fmt(ax)+' '+fmt(ay)+' C'+fmt(ax-a.x*reach*ca)+' '+fmt(ay-a.y*reach*ca)+' '+fmt(bx-b.x*reach*cb)+' '+fmt(by-b.y*reach*cb)+' '+fmt(bx)+' '+fmt(by)+' Z';
- }
- return d?'<path data-junction="true" fill="currentColor" stroke="currentColor" d="'+d+'"/>':'';
-}
-function divisionJunctions(l,vertical,horizontal,cacheEntry){
- // The division paths are polylines, so intersect the actual rendered segments.
- // X buckets avoid comparing every pair of segments on dense grids.
- let hits=cacheEntry&&cacheEntry.hits;
- if(!hits){
- const buckets=new Map(),step=8,seen=new Set();hits=[];
- function points(markup,axis){
-  if(markup.startsWith('<line ')){
-   const nums=[...markup.matchAll(/(?:x1|y1|x2|y2)="(-?[\d.]+)"/g)].map(m=>Number(m[1]));
-   return [{x:nums[0],y:nums[1]},{x:nums[2],y:nums[3]}];
-  }
-  const d=markup.match(/d="([^"]+)"/)[1];
-  return [...d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map(m=>axis==='vertical'?{x:Number(m[1]),y:Number(m[2])}:{x:SIZE-Number(m[2]),y:Number(m[1])});
- }
- function segments(markup,axis){const p=points(markup,axis),out=[];for(let i=1;i<p.length;i++)out.push({a:p[i-1],b:p[i]});return out}
- for(const path of horizontal)for(const seg of segments(path,'horizontal')){
-  const min=Math.max(0,Math.floor(Math.min(seg.a.x,seg.b.x)/step)),max=Math.min(SIZE/step,Math.floor(Math.max(seg.a.x,seg.b.x)/step));
-  for(let bin=min;bin<=max;bin++){if(!buckets.has(bin))buckets.set(bin,[]);buckets.get(bin).push(seg)}
- }
- for(const path of vertical)for(const v of segments(path,'vertical')){
-  const min=Math.max(0,Math.floor(Math.min(v.a.x,v.b.x)/step)),max=Math.min(SIZE/step,Math.floor(Math.max(v.a.x,v.b.x)/step)),candidates=new Set();
-  for(let bin=min;bin<=max;bin++)for(const h of buckets.get(bin)||[])candidates.add(h);
-  for(const h of candidates){
-   if(Math.max(v.a.y,v.b.y)<Math.min(h.a.y,h.b.y)||Math.min(v.a.y,v.b.y)>Math.max(h.a.y,h.b.y))continue;
-   const rx=v.b.x-v.a.x,ry=v.b.y-v.a.y,sx=h.b.x-h.a.x,sy=h.b.y-h.a.y,den=rx*sy-ry*sx;
-   if(Math.abs(den)<1e-9)continue;
-   const qx=h.a.x-v.a.x,qy=h.a.y-v.a.y,t=(qx*sy-qy*sx)/den,u=(qx*ry-qy*rx)/den;
-   if(t< -1e-9||t>1+1e-9||u< -1e-9||u>1+1e-9)continue;
-   const x=v.a.x+t*rx,y=v.a.y+t*ry;if(x<0||x>SIZE||y<0||y>SIZE)continue;
-   const key=Math.round(x*20)+','+Math.round(y*20);if(!seen.has(key)){seen.add(key);hits.push({x,y,directions:[{x:rx,y:ry},{x:-rx,y:-ry},{x:sx,y:sy},{x:-sx,y:-sy}]})}
-  }
- }
- if(cacheEntry)cacheEntry.hits=hits;
- }
- const radius=Math.min(SIZE/Math.max(l.divisionsX,l.divisionsY)*0.15,l.width*1.6*l.divisionJunction/100);
- return hits.map(p=>junctionMarkup(p,p.directions,radius,l.width,l.seed)).join('');
-}
 // Cache only geometric inputs; widths affect paths when visual spacing is on.
 const divisionPathCache=new Map();
 function divisionGeometry(l){
  const key=JSON.stringify([l.seed,l.divisionDirection,l.divisionShape,l.divisionsX,l.divisionsY,l.divisionJitter,l.amplitude,l.wavelength,l.variation,l.phaseVariation,l.keepSpacing,l.visualSpacing,l.visualSpacing?l.width:null,l.visualSpacing?l.outline:null,l.visualSpacing?l.outlineWidth:null,l.visualSpacing?l.clearance:null]);
  let entry=divisionPathCache.get(key);
  if(!entry){
- const result=[],axisPaths={vertical:[],horizontal:[]};
+ const result=[];
  for(const axis of ['vertical','horizontal']){
   if(l.divisionDirection!=='grid'&&l.divisionDirection!==axis)continue;
-  const append=markup=>{result.push(markup);if(l.divisionDirection==='grid')axisPaths[axis].push(markup)};
+  const append=markup=>result.push(markup);
   const count=axis==='vertical'?l.divisionsX:l.divisionsY, gap=SIZE/count;
   const positions=[];
   for(let i=1;i<count;i++){
@@ -318,10 +252,10 @@ function divisionGeometry(l){
    }
   }
  }
- entry={markup:result.join(''),axisPaths};divisionPathCache.set(key,entry);
+ entry={markup:result.join('')};divisionPathCache.set(key,entry);
  if(divisionPathCache.size>8)divisionPathCache.delete(divisionPathCache.keys().next().value);
  }else{divisionPathCache.delete(key);divisionPathCache.set(key,entry)}
- return entry.markup+(l.divisionDirection==='grid'&&l.divisionJunction>0?divisionJunctions(l,entry.axisPaths.vertical,entry.axisPaths.horizontal,entry):'');
+ return entry.markup;
 }
 function meshGeometry(l){
  const n=l.meshDensity-1,step=SIZE/n,random=rng(l.seed),points=[];
@@ -334,7 +268,7 @@ function meshGeometry(l){
   }
   points.push(row);
  }
- const paths=[],edgeDirections=new Map();let edgeIndex=0;
+ const paths=[];let edgeIndex=0;
  function tangent(a,b){const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;return {x:dx/len,y:dy/len}}
  function edge(a,b,boundary=false,ta=null,tb=null){
   const bend=(random()*2-1)*0.12*l.meshCurve/100;
@@ -354,16 +288,6 @@ function meshGeometry(l){
    segment=' C'+fmt(a.x+ux-dy*asym)+' '+fmt(a.y+uy+dx*asym)+' '+fmt(b.x-vx-dy*bend)+' '+fmt(b.y-vy+dx*bend)+' '+fmt(b.x)+' '+fmt(b.y);
    if(ta){segment=' C'+fmt(a.x+ux)+' '+fmt(a.y+uy)+' '+fmt(b.x-vx)+' '+fmt(b.y-vy)+' '+fmt(b.x)+' '+fmt(b.y)}
   }
-  if(l.meshJunction>0){
-   const nums=(segment.match(/-?\d+(?:\.\d+)?/g)||[]).map(Number),kind=segment.trim()[0];
-   const ax=Number(fmt(a.x)),ay=Number(fmt(a.y)),bx=Number(fmt(b.x)),by=Number(fmt(b.y));
-   let first=kind==='L'?{x:bx-ax,y:by-ay}:{x:nums[0]-ax,y:nums[1]-ay};
-   let last=kind==='L'?{x:ax-bx,y:ay-by}:kind==='Q'?{x:nums[0]-bx,y:nums[1]-by}:{x:nums[2]-bx,y:nums[3]-by};
-   if(Math.hypot(first.x,first.y)<1e-9)first={x:bx-ax,y:by-ay};
-   if(Math.hypot(last.x,last.y)<1e-9)last={x:ax-bx,y:ay-by};
-   const limit=Math.hypot(bx-ax,by-ay)*0.45;
-   for(const [node,dir] of [[a,first],[b,last]]){if(!edgeDirections.has(node))edgeDirections.set(node,[]);edgeDirections.get(node).push({...dir,limit})}
-  }
   paths.push('<path d="M'+fmt(a.x)+' '+fmt(a.y)+segment+'"/>');
  }
  for(let y=0;y<=n;y++)for(let x=0;x<n;x++)edge(points[y][x],points[y][x+1],y===0||y===n,tangent(points[y][Math.max(0,x-1)],points[y][Math.min(n,x+1)]),tangent(points[y][Math.max(0,x)],points[y][Math.min(n,x+2)]));
@@ -371,14 +295,6 @@ function meshGeometry(l){
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
   const diagonal=random()<0.5;
   edge(diagonal?points[y][x]:points[y][x+1],diagonal?points[y+1][x+1]:points[y+1][x]);
- }
- if(l.meshJunction>0){
-  const radius=Math.min(step*0.15,l.width*1.6*l.meshJunction/100);
-  for(let y=0;y<=n;y++)for(let x=0;x<=n;x++){
-   const p=points[y][x],directions=edgeDirections.get(p)||[];
-   // Two outer-frame edges alone form a corner, not a line junction.
-   if(directions.length>=3)paths.push(junctionMarkup(p,directions,radius,l.width,l.seed));
-  }
  }
  return paths.join('');
 }
@@ -388,9 +304,9 @@ function layerGeometry(l){
  const renderer=layerTypes[l.type];
  if(!renderer)throw Error('未対応のレイヤー種類です：'+String(l.type));
  const inputs={...l};
- for(const k of ['name','visible','stroke','opacity','outlineColor','shadow','shadowColor','shadowOpacity','shadowX','shadowY','shadowBlur','spacingAdjustment'])delete inputs[k];
+ for(const k of ['name','visible','stroke','opacity','outlineColor','shadow','shadowColor','shadowOpacity','shadowX','shadowY','shadowBlur','spacingAdjustment','meshJunction','divisionJunction'])delete inputs[k];
  if(!l.visualSpacing){delete inputs.outline;delete inputs.outlineWidth}
- const widthAffectsGeometry=l.visualSpacing||l.type==='mesh'&&l.meshJunction>0||l.type==='line'&&l.lineMode==='division'&&l.divisionDirection==='grid'&&l.divisionJunction>0;
+ const widthAffectsGeometry=l.visualSpacing;
  if(!widthAffectsGeometry)delete inputs.width;
  const key=JSON.stringify(inputs);let geometry=layerGeometryCache.get(key);
  if(geometry===undefined){geometry=renderer.geometry(l);layerGeometryCache.set(key,geometry);if(layerGeometryCache.size>12)layerGeometryCache.delete(layerGeometryCache.keys().next().value)}
@@ -402,19 +318,15 @@ function svgMarkup(doc){
  doc.layers.forEach((l,i)=>{
   if(!l.visible)return;
   const all=layerGeometry(l);
-  const geom='g'+i, filter='shadow'+i,junction='junction'+i,markerStart=all.indexOf('<path data-junction="true"'),hasJunctions=markerStart>=0;
-  defs.push('<g id="'+geom+'">'+(hasJunctions?all.slice(0,markerStart):all)+'</g>');
-  if(hasJunctions)defs.push('<g id="'+junction+'">'+all.slice(markerStart)+'</g>');
+  const geom='g'+i, filter='shadow'+i;
+  defs.push('<g id="'+geom+'">'+all+'</g>');
   if(l.shadow && l.shadowBlur>0)defs.push('<filter id="'+filter+'" x="-100%" y="-100%" width="300%" height="300%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="'+l.shadowBlur+'"/></filter>');
-  const use=(stroke,width,extra='',target=geom)=>'<use href="#'+target+'" xlink:href="#'+target+'" stroke="'+stroke+'" stroke-width="'+width+'" '+((l.type==='mesh'&&l.meshJunction>0||l.type==='line'&&l.lineMode==='division'&&l.divisionDirection==='grid'&&l.divisionJunction>0)?'color="'+stroke+'" ':'')+extra+'/>';
+  const use=(stroke,width,extra='')=>'<use href="#'+geom+'" xlink:href="#'+geom+'" stroke="'+stroke+'" stroke-width="'+width+'" '+extra+'/>';
   const total=l.width+(l.outline?2*l.outlineWidth:0);
   let content='';
-  if(l.shadow){
-   const attributes='opacity="'+l.shadowOpacity/100+'" transform="translate('+l.shadowX+' '+l.shadowY+')" '+(l.shadowBlur?'filter="url(#'+filter+')"':'');
-   content+=hasJunctions?'<g '+attributes+'>'+use(l.shadowColor,total)+use(l.shadowColor,l.outline?2*l.outlineWidth:0,'',junction)+'</g>':use(l.shadowColor,total,attributes);
-  }
-  if(l.outline&&l.outlineWidth){content+=use(l.outlineColor,total);if(hasJunctions)content+=use(l.outlineColor,2*l.outlineWidth,'',junction)}
-  content+=use(l.stroke,l.width);if(hasJunctions)content+=use(l.stroke,0,'',junction);
+  if(l.shadow)content+=use(l.shadowColor,total,'opacity="'+l.shadowOpacity/100+'" transform="translate('+l.shadowX+' '+l.shadowY+')" '+(l.shadowBlur?'filter="url(#'+filter+')"':''));
+  if(l.outline&&l.outlineWidth)content+=use(l.outlineColor,total);
+  content+=use(l.stroke,l.width);
   groups.push('<g id="layer-'+(i+1)+'" inkscape:groupmode="layer" inkscape:label="'+esc(l.name)+'" opacity="'+l.opacity/100+'" fill="none" stroke-linecap="round" stroke-linejoin="round" '+(l.type==='wave'&&l.orientation==='horizontal'?'transform="translate('+SIZE+' 0) rotate(90)"':'')+'>'+content+'</g>');
  });
  return '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="'+SIZE+'" height="'+SIZE+'" viewBox="0 0 '+SIZE+' '+SIZE+'" overflow="hidden"><defs>'+defs.join('')+'</defs>'+(doc.transparent?'':'<rect width="'+SIZE+'" height="'+SIZE+'" fill="'+doc.background+'"/>')+groups.join('')+'</svg>';
@@ -480,7 +392,7 @@ function renderProps(){
  '<div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>':(l.type==='line'?'<section class="section"><label class="field"><span>直線の配置</span><select class="select" data-k="lineMode" aria-label="直線の配置"><option value="division" '+(l.lineMode==='division'?'selected':'')+'>画面を分割</option><option value="repeat" '+(l.lineMode==='repeat'?'selected':'')+'>直線を配置</option></select></label></section>':'')+(l.type==='line'&&l.lineMode==='division'?'<section class="section"><div class="sectionHead"><h3>分割</h3></div><label class="field"><span>方向</span><select class="select" data-k="divisionDirection" aria-label="分割の方向"><option value="vertical" '+(l.divisionDirection==='vertical'?'selected':'')+'>縦</option><option value="horizontal" '+(l.divisionDirection==='horizontal'?'selected':'')+'>横</option><option value="grid" '+(l.divisionDirection==='grid'?'selected':'')+'>格子</option></select></label>'+(l.divisionDirection!=='horizontal'?rangeField('divisionsX','横の分割数',1,40):'')+(l.divisionDirection!=='vertical'?rangeField('divisionsY','縦の分割数',1,40):'')+rangeField('divisionJitter','ばらつき %',0,100)+'</section>':'<section class="section"><div class="sectionHead"><h3>配置・形状</h3></div>'+(l.type==='line'?rangeField('x1','始点 X',0,720)+rangeField('y1','始点 Y',0,720)+rangeField('x2','終点 X',0,720)+rangeField('y2','終点 Y',0,720):rangeField('cx','中心 X',0,720)+rangeField('cy','中心 Y',0,720)+rangeField('radius','半径',1,720))+'</section><section class="section"><div class="sectionHead"><h3>繰り返し</h3></div>'+rangeField('columns','横の数',1,20)+rangeField('rows','縦の数',1,20)+rangeField('spacingX','横の間隔',-720,720)+rangeField('spacingY','縦の間隔',-720,720)+rangeField('positionJitter','位置のばらつき',0,200)+'</section>')+'<section class="section"><div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>')+
  (l.type==='line'&&l.lineMode==='division'?'<section class="section"><div class="sectionHead"><h3>線の形</h3></div><div id="divisionSpacing" class="muted" aria-live="polite"></div><label class="field"><span>種類</span><select class="select" data-k="divisionShape" aria-label="分割線の種類"><option value="straight" '+(l.divisionShape==='straight'?'selected':'')+'>直線</option><option value="regular" '+(l.divisionShape==='regular'?'selected':'')+'>規則的な波線</option><option value="organic" '+(l.divisionShape==='organic'?'selected':'')+'>手描き風</option></select></label>'+(l.divisionShape==='straight'?'':rangeField('amplitude','波の大きさ',0,65)+rangeField('wavelength','波の周期',40,400)+(l.divisionShape==='organic'?rangeField('variation','形のゆらぎ',0,100):rangeField('phaseVariation','波のずれ %',0,100))+(l.divisionShape==='organic'?'<button id="divisionPreset">自然な曲線に調整</button>':''))+'</section>':'')+
  ((l.type==='wave'||l.type==='line'&&l.lineMode==='division')?'<section class="section">'+switchField('keepSpacing','線の間隔を保つ')+switchField('visualSpacing','太さ・縁取りを考慮')+rangeField('clearance','線のすき間 px',0,40)+'<div class="muted">オンでは必要に応じてばらつき・分割数・間隔・波の大きさを自動調整します。影と異なる方向の線は対象外です。</div><div id="spacingWarning" role="status" class="muted"></div><div id="spacingAdjustment" aria-live="polite"></div></section>':'')+
- '<section class="section"><div class="sectionHead"><h3>線</h3></div>'+colorField('stroke','色')+rangeField('width','太さ',1,40)+(l.type==='mesh'?rangeField('meshJunction','交点のふくらみ %',0,100):l.type==='line'&&l.lineMode==='division'&&l.divisionDirection==='grid'?rangeField('divisionJunction','交点のふくらみ %',0,100):'')+rangeField('opacity','不透明度 %',0,100)+'</section>'+
+ '<section class="section"><div class="sectionHead"><h3>線</h3></div>'+colorField('stroke','色')+rangeField('width','太さ',1,40)+rangeField('opacity','不透明度 %',0,100)+'</section>'+
  '<section class="section"><div class="sectionHead"><h3>縁取り</h3>'+switchField('outline','有効')+'</div><div class="effects" id="outlineEffects" aria-disabled="'+!l.outline+'">'+colorField('outlineColor','色')+rangeField('outlineWidth','幅',0,20)+'</div></section>'+
  '<section class="section"><div class="sectionHead"><h3>シャドウ</h3>'+switchField('shadow','有効')+'</div><div class="effects" id="shadowEffects" aria-disabled="'+!l.shadow+'">'+colorField('shadowColor','色')+rangeField('shadowOpacity','濃さ %',0,100)+rangeField('shadowX','左右',-35,35)+rangeField('shadowY','上下',-35,35)+rangeField('shadowBlur','ぼかし',0,16)+'</div></section>';
  addDisclosures();
