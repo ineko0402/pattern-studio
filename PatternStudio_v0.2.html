@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pattern Studio</title>
+<style>
+:root{font-family:"Noto Sans JP",system-ui,sans-serif;font-size:14px;color:#202123;background:#f6f6f6;--border:#dedede;--muted:#666;--panel:#fff;--select:#e9eef6}
+*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button{border:1px solid var(--border);border-radius:7px;background:#fff;color:inherit;cursor:pointer;min-height:38px;padding:0 12px;white-space:nowrap}button:hover:not(:disabled){background:#f2f2f2}button:disabled{opacity:.4;cursor:default}button.primary{background:#222;color:white;border-color:#222}button.primary:hover{background:#444}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #006cdb;outline-offset:2px}button:active:not(:disabled){scale:.96}
+header{min-height:60px;background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:10px 16px;gap:12px;flex-wrap:wrap}.brand{font-size:16px;font-weight:650;display:flex;align-items:center;gap:8px;margin-right:auto}.logo{width:25px;height:25px}.toolbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.separator{width:1px;height:28px;background:var(--border);margin:0 3px}
+.workspace{display:grid;grid-template-columns:236px minmax(280px,1fr) 310px;height:calc(100dvh - 61px);min-height:520px}.left,.right{background:var(--panel);overflow:auto}.left{border-right:1px solid var(--border)}.right{border-left:1px solid var(--border)}.panelTop{display:flex;align-items:center;justify-content:space-between;padding:14px 14px 10px;font-weight:650}.panelTop .small{font-weight:400;font-size:13px}.iconBtn{padding:0;width:40px;display:inline-grid;place-items:center;flex-shrink:0}.layerlist{padding:0 8px;display:flex;flex-direction:column;gap:4px}.layer{border:1px solid transparent;border-radius:7px;display:flex;align-items:center;gap:4px;min-height:52px;padding:5px 3px}.layer.selected{background:var(--select);border-color:#c6d3e7}.layer:hover:not(.selected){background:#f4f4f4}.layer .pick{flex:1;min-width:0;display:flex;align-items:center;gap:8px;justify-content:flex-start;background:transparent;border:0;text-align:left;padding:0 4px}.layerName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.layer .eye{border:0;background:transparent;width:40px}.thumb{width:34px;height:34px;background:#fff;flex:none;display:grid;place-items:center;border-radius:5px;outline:1px solid #0002}.layerTools{display:flex;gap:5px;padding:12px 12px;flex-wrap:wrap}.layerTools button{flex:1;padding:0 7px}.divider{border-top:1px solid var(--border)}.doc{padding:12px 14px}.doc h3,.section h3{font-size:14px;margin:0;font-weight:650}.doc label{display:flex;justify-content:space-between;align-items:center;margin-top:12px}.canvasPane{display:flex;flex-direction:column;min-width:0;min-height:0;background:#efefef}.canvasHead{height:50px;display:flex;justify-content:space-between;gap:8px;align-items:center;padding:0 18px;color:#555;font-size:13px}.canvas{flex:1;min-height:0;min-width:0;display:flex;align-items:center;justify-content:center;padding:12px 24px 24px;overflow:auto}.sheet{width:min(100%,calc(100vh - 180px),760px);aspect-ratio:1;background:repeating-conic-gradient(#e2e2e2 0% 25%,#f4f4f4 0% 50%) 50% / 16px 16px;box-shadow:0 0 0 1px #0002,0 6px 20px #0000000d;flex:none}.sheet svg{display:block;width:100%;height:100%}.canvasFoot{display:flex;align-items:center;justify-content:space-between;min-height:36px;border-top:1px solid var(--border);padding:6px 14px;font-size:12px;color:#666;background:#f8f8f8;font-variant-numeric:tabular-nums}.canvasFoot #status{color:#343434;max-width:70%}.section{padding:13px 15px;border-top:1px solid var(--border)}.section:first-child{border-top:0}.sectionHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.propertyName{padding:0 15px 15px}.propertyName input{width:100%;border:1px solid var(--border);border-radius:6px;padding:8px;min-height:38px;background:#fff}.field{display:flex;gap:8px;align-items:center;min-height:40px}.field>span:first-child{flex:1;min-width:0}.range{min-width:0;width:95px;accent-color:#373737}.number{width:59px;min-height:34px;border:1px solid var(--border);border-radius:5px;padding:4px 3px;font-variant-numeric:tabular-nums;text-align:right}.color{display:flex;align-items:center;gap:8px;color:#555;font-family:monospace;font-size:13px}.color input{padding:2px;border:1px solid #d0d0d0;border-radius:5px;background:#fff;width:36px;height:29px;cursor:pointer}.check{accent-color:#333;width:17px;height:17px;cursor:pointer}.checkLabel{display:flex;gap:8px;align-items:center;min-height:32px;font-weight:400;color:#444;font-size:13px}.select{border:1px solid var(--border);border-radius:6px;min-height:36px;padding:4px 8px;background:white}.seedrow{display:flex;gap:8px;margin-top:5px}.seedrow input{width:100%;min-width:0;flex:1;text-align:left}.seedrow button{flex:none}.muted{color:var(--muted);font-size:12px}.hint{line-height:1.55}.empty{padding:20px 15px;color:#777}.effects[aria-disabled=true]{opacity:.45}.effects[aria-disabled=true] input{pointer-events:none}.tooltext{display:none}.dialog{border:1px solid var(--border);border-radius:12px;padding:20px;width:min(600px,calc(100% - 32px));box-shadow:0 15px 70px #0003}.dialog::backdrop{background:#0004}.dialog h2{font-size:18px;margin:0 0 10px}.dialog textarea{width:100%;height:220px;resize:vertical;font-family:monospace;border:1px solid var(--border);border-radius:6px;padding:11px}.dialog .actions{text-align:right;margin-top:12px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.dialog p{color:#555;font-size:14px;line-height:1.65}.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:970px){.workspace{grid-template-columns:190px minmax(240px,1fr) 280px}.canvas{padding:12px 14px 18px}.panelTop{padding-inline:10px}.layerTools{padding-inline:8px}.section{padding-inline:12px}}
+@media(max-width:760px){header{position:static;padding:10px 12px}.brand{flex-basis:100%}.workspace{height:auto;min-height:0;grid-template-columns:1fr 1fr;grid-template-rows:auto auto}.canvasPane{grid-column:1 / -1;grid-row:1;min-height:440px}.canvas{padding:10px 24px 22px}.sheet{width:min(100%,430px)}.left,.right{overflow:visible;border-top:1px solid var(--border)}.right{border-left:0}.canvasHead{height:40px}.toolbar{gap:5px}.toolbar button{padding:0 10px}.section{padding:12px 10px}.range{width:70px}.number{width:54px}}
+@media(max-width:440px){.workspace{display:flex;flex-direction:column}.canvasPane{order:-1;min-height:0}.canvas{min-height:0}.sheet{width:100%}.left,.right{border:0;border-bottom:1px solid var(--border)}.layerTools{justify-content:flex-start}.layerTools button{flex:0 1 auto}.range{width:120px}.layerlist{padding:0 12px}}
+</style>
+</head>
+<body>
+<header>
+<div class="brand"><svg class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 2C14 8 -4 16 5 22M12 2C21 8 3 16 12 22M19 2C28 8 10 16 19 22"/></svg>Pattern Studio <span class="muted">v0.2</span></div>
+<div class="toolbar">
+<button id="undo" title="元に戻す">元に戻す</button><button id="redo" title="やり直す">やり直す</button><span class="separator"></span>
+<button id="load">開く</button><button id="save">プロジェクト保存</button><button id="ai">AIに渡す</button><button id="export" class="primary">SVG書き出し</button>
+<input type="file" accept=".json,application/json" id="file" hidden>
+</div>
+</header>
+<div class="workspace">
+<aside class="left" aria-label="レイヤー">
+<div class="panelTop"><span>レイヤー</span><button class="iconBtn" id="add" aria-label="レイヤーを追加">＋</button></div>
+<div id="layers" class="layerlist"></div>
+<div class="layerTools"><button id="up" title="手前に移動">上へ</button><button id="down" title="奥に移動">下へ</button><button id="duplicate">複製</button><button id="remove">削除</button></div>
+<div class="doc divider">
+<h3>背景</h3>
+<label><span>背景色</span><span class="color"><span id="bgHex"></span><input id="bg" aria-label="背景色" type="color"></span></label>
+<label><span>透明</span><input id="transparent" type="checkbox" class="check"></label>
+</div>
+</aside>
+<main class="canvasPane">
+<div class="canvasHead"><span>アートボード</span><span>720 × 720 px</span></div>
+<div class="canvas"><div class="sheet" id="preview" aria-label="模様のプレビュー"></div></div>
+<div class="canvasFoot"><span id="status" role="status">編集できます</span><span id="count"></span></div>
+</main>
+<aside class="right" aria-label="レイヤーのプロパティ">
+<div class="panelTop"><span>プロパティ</span><span class="muted" id="selectedId"></span></div>
+<div id="properties"></div>
+</aside>
+</div>
+<dialog id="aiDialog" class="dialog">
+<h2>AIに渡す</h2>
+<p>このデータをChatGPTやCodexに渡して、直したいことを追加してください。返ってきたJSONを「開く」で読み込めます。アプリ内にAIは接続していません。</p>
+<textarea id="aiText" aria-label="AIに渡すテキスト" readonly></textarea>
+<div class="actions"><button id="closeAi">閉じる</button><button id="copyAi" class="primary">テキストをコピー</button></div>
+</dialog>
+<script>
+'use strict';
+const SIZE=720, KEY='pattern-studio-v01';
+const $=id=>document.getElementById(id);
+const clone=x=>JSON.parse(JSON.stringify(x));
+const newLayer=(n=1)=>({name:'波線 '+n,visible:true,seed:8241+n,orientation:'vertical',waveMode:'organic',variation:80,spacing:48,jitter:20,amplitude:11,wavelength:180,offset:0,stroke:'#242424',width:7,opacity:100,outline:true,outlineColor:'#ffffff',outlineWidth:2,shadow:true,shadowColor:'#4d7594',shadowOpacity:52,shadowX:5,shadowY:4,shadowBlur:2});
+const initial=()=>({version:1,background:'#ffffff',transparent:false,layers:[{...newLayer(),spacing:72,jitter:25,amplitude:52,wavelength:300,variation:85,stroke:'#18506b',width:2,outline:false,shadow:false}]});
+const ranges={variation:[0,100],spacing:[12,140],jitter:[0,48],amplitude:[0,65],wavelength:[40,400],offset:[-150,150],width:[1,40],opacity:[0,100],outlineWidth:[0,20],shadowOpacity:[0,100],shadowX:[-35,35],shadowY:[-35,35],shadowBlur:[0,16],seed:[0,2147483647]};
+const colors=['stroke','outlineColor','shadowColor'];
+const flags=['visible','outline','shadow'];
+const clamp=(v,min,max,def)=>{let n=Number(v);return Number.isFinite(n)?Math.max(min,Math.min(max,Math.round(n))):def};
+const color=(v,def)=>typeof v==='string'&&/^#[0-9a-fA-F]{6}$/.test(v)?v.toLowerCase():def;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function normalize(raw){
+ if(!raw||raw.version!==1||!Array.isArray(raw.layers))throw Error('Pattern Studio v1のJSONではありません。');
+ if(raw.layers.length>20)throw Error('レイヤーは20枚までです。');
+ return {version:1,background:color(raw.background,'#ffffff'),transparent:raw.transparent===true,layers:raw.layers.map((o,i)=>{
+  if(!o||typeof o!=='object')throw Error('不正なレイヤーが含まれています。');
+  const l=newLayer(i+1);l.name=typeof o.name==='string'?o.name.slice(0,100):l.name;
+  for(const [k,[a,b]] of Object.entries(ranges))l[k]=clamp(o[k],a,b,l[k]);
+  for(const k of colors)l[k]=color(o[k],l[k]);
+  for(const k of flags)if(typeof o[k]==='boolean')l[k]=o[k];
+  l.orientation=o.orientation==='horizontal'?'horizontal':'vertical';
+  // Older v0.1 projects keep their existing regular geometry.
+  l.waveMode=o.waveMode==='organic'?'organic':'regular';
+  return l;
+ })};
+}
+let state;
+try{state=normalize(JSON.parse(localStorage.getItem(KEY)))}catch{state=initial()}
+let selected=state.layers.length-1, undoStack=[],redoStack=[], pending=null;
+function rng(a){let t=a>>>0;return()=>{t=(t+0x6D2B79F5)|0;let x=Math.imul(t^t>>>15,t|1);x^=x+Math.imul(x^x>>>7,x|61);return ((x^x>>>14)>>>0)/4294967296}}
+// Independent smooth random fields change each line's speed, size and drift over its length.
+function naturalPath(l,base,lineIndex){
+ const r=rng((l.seed^Math.imul(lineIndex+1,0x9e3779b1))>>>0);
+ const amount=l.variation/100;
+ const knots=Array.from({length:32},()=>r()*2-1);
+ const interp=(t,off)=>{
+  const i=Math.floor(t),f=t-i,u=f*f*(3-2*f);
+  const a=knots[(i+off)%32],b=knots[(i+off+1)%32];
+  return a+(b-a)*u;
+ };
+ const phaseStart=r()*Math.PI*2;
+ const sizeFactor=1+amount*(r()*1.0-.5);
+ const speedFactor=1+amount*(r()*.9-.45);
+ let phase=phaseStart;const d=[];
+ // Small integration steps preserve curvature, with each point independent of line styling.
+ for(let y=-90;y<=SIZE+90;y+=4){
+  const t=(y+90)/Math.max(65,l.wavelength*.44);
+  const speed=Math.max(.18, speedFactor*(1+amount*.62*interp(t,0)));
+  const amp=l.amplitude*sizeFactor*Math.max(.15,1+amount*.78*interp(t*.82,9));
+  const drift=l.amplitude*amount*.78*interp(t*.6,19);
+  const xx=base+amp*Math.sin(phase)+drift;
+  d.push((d.length?'L':'M')+xx.toFixed(2)+' '+y);
+  phase+=Math.PI*2*4/l.wavelength*speed;
+ }
+ return d.join(' ');
+}
+function paths(l){
+ const random=rng(l.seed), out=[];
+ let x=-200+l.offset,n=0;
+ // Each random draw depends only on the seed and line index.
+ while(x<SIZE+220 && n<360){
+  const p=(random()-.5)*1.5;
+  const gap=l.spacing+(random()*2-1)*l.jitter;
+  const d=[];
+  for(let y=-90;y<=SIZE+90;y+=6){
+   const xx=x+l.amplitude*Math.sin(y*Math.PI*2/l.wavelength+p);
+   d.push((d.length?'L':'M')+xx.toFixed(2)+' '+y);
+  }
+  out.push(l.waveMode==='organic'?naturalPath(l,x,n):d.join(' ')); x+=Math.max(6,gap);n++;
+ }
+ return out;
+}
+function svgMarkup(doc){
+ const defs=[], groups=[];
+ doc.layers.forEach((l,i)=>{
+  if(!l.visible)return;
+  const all=paths(l).map(d=>'<path d="'+d+'"/>').join('');
+  const geom='g'+i, filter='shadow'+i;
+  defs.push('<g id="'+geom+'">'+all+'</g>');
+  if(l.shadow && l.shadowBlur>0)defs.push('<filter id="'+filter+'" x="-100%" y="-100%" width="300%" height="300%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="'+l.shadowBlur+'"/></filter>');
+  const use=(stroke,width,extra='')=>'<use href="#'+geom+'" xlink:href="#'+geom+'" stroke="'+stroke+'" stroke-width="'+width+'" '+extra+'/>';
+  const total=l.width+(l.outline?2*l.outlineWidth:0);
+  let content='';
+  if(l.shadow)content+=use(l.shadowColor,total,'opacity="'+l.shadowOpacity/100+'" transform="translate('+l.shadowX+' '+l.shadowY+')" '+(l.shadowBlur?'filter="url(#'+filter+')"':''));
+  if(l.outline&&l.outlineWidth)content+=use(l.outlineColor,total);
+  content+=use(l.stroke,l.width);
+  groups.push('<g id="layer-'+(i+1)+'" inkscape:groupmode="layer" inkscape:label="'+esc(l.name)+'" opacity="'+l.opacity/100+'" fill="none" stroke-linecap="round" stroke-linejoin="round" '+(l.orientation==='horizontal'?'transform="translate('+SIZE+' 0) rotate(90)"':'')+'>'+content+'</g>');
+ });
+ return '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="'+SIZE+'" height="'+SIZE+'" viewBox="0 0 '+SIZE+' '+SIZE+'" overflow="hidden"><defs>'+defs.join('')+'</defs>'+(doc.transparent?'':'<rect width="'+SIZE+'" height="'+SIZE+'" fill="'+doc.background+'"/>')+groups.join('')+'</svg>';
+}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch{}}
+function renderPreview(){ $('preview').innerHTML=svgMarkup(state); $('count').textContent=state.layers.filter(l=>l.visible).length+' / '+state.layers.length+' レイヤー表示'; $('bg').value=state.background;$('bgHex').textContent=state.background; $('transparent').checked=state.transparent;$('bg').disabled=state.transparent; persist()}
+function message(text){$('status').textContent=text}
+function history(){ $('undo').disabled=!undoStack.length;$('redo').disabled=!redoStack.length}
+function snapshot(){return {state:clone(state),selected}}
+function push(s){undoStack.push(s);if(undoStack.length>80)undoStack.shift();redoStack=[];history()}
+function mutate(fn){let s=snapshot();fn();if(JSON.stringify(state)!==JSON.stringify(s.state))push(s);renderAll()}
+function renderLayers(){
+ $('layers').innerHTML='';
+ for(let i=state.layers.length-1;i>=0;i--){
+  const l=state.layers[i],div=document.createElement('div');div.className='layer'+(i===selected?' selected':'');
+  const pick=document.createElement('button');pick.className='pick';pick.setAttribute('aria-pressed',i===selected);pick.innerHTML='<span class="thumb"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="'+l.stroke+'" stroke-width="2.4" stroke-linecap="round"><g '+(l.orientation==='horizontal'?'transform="translate(28 0) rotate(90)"':'')+'><path d="M5 1 Q12 8 5 14 Q-2 20 5 27M14 1 Q21 8 14 14 Q7 20 14 27M23 1 Q30 8 23 14 Q16 20 23 27"/></g></svg></span><span class="layerName">'+esc(l.name||'名称未設定')+'</span>';
+  pick.onclick=()=>{selected=i;renderLayers();renderProps()};div.append(pick);
+  const eye=document.createElement('button');eye.className='iconBtn eye';eye.setAttribute('aria-label',l.name+(l.visible?'を非表示':'を表示'));eye.innerHTML='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>'+(l.visible?'':'<path d="M3 3L21 21"/>')+'</svg>';eye.style.opacity=l.visible?1:.45;eye.onclick=()=>mutate(()=>l.visible=!l.visible);div.append(eye);$('layers').append(div)
+ }
+ $('up').disabled=selected<0||selected>=state.layers.length-1;$('down').disabled=selected<=0;$('remove').disabled=selected<0;$('duplicate').disabled=selected<0||state.layers.length>=20;$('add').disabled=state.layers.length>=20;
+}
+const rangeField=(k,label,min,max)=>'<label class="field"><span>'+label+'</span><input class="range" aria-label="'+label+'" data-k="'+k+'" type="range" min="'+min+'" max="'+max+'" value="'+state.layers[selected][k]+'"><input class="number" aria-label="'+label+'（数値）" data-k="'+k+'" type="number" min="'+min+'" max="'+max+'" value="'+state.layers[selected][k]+'"></label>';
+const colorField=(k,label)=>'<label class="field"><span>'+label+'</span><span class="color"><span data-hex="'+k+'">'+state.layers[selected][k]+'</span><input data-k="'+k+'" aria-label="'+label+'" type="color" value="'+state.layers[selected][k]+'"></span></label>';
+const switchField=(k,label)=>'<label class="checkLabel"><input class="check" data-k="'+k+'" type="checkbox" '+(state.layers[selected][k]?'checked':'')+'>'+label+'</label>';
+function renderProps(){
+ const l=state.layers[selected];$('selectedId').textContent=l?'Layer '+(selected+1):'';
+ if(!l){$('properties').innerHTML='<div class="empty">レイヤーを追加してください。</div>';return}
+ $('properties').innerHTML='<div class="propertyName"><input data-k="name" aria-label="レイヤー名" maxlength="100" value="'+esc(l.name)+'"></div>'+
+ '<section class="section"><div class="sectionHead"><h3>配置</h3><select class="select" data-k="orientation" aria-label="方向"><option value="vertical" '+(l.orientation==='vertical'?'selected':'')+'>縦</option><option value="horizontal" '+(l.orientation==='horizontal'?'selected':'')+'>横</option></select></div>'+
+ '<label class="field"><span>曲線の種類</span><select class="select" data-k="waveMode" aria-label="曲線の種類"><option value="organic" '+(l.waveMode==='organic'?'selected':'')+'>手描き風</option><option value="regular" '+(l.waveMode==='regular'?'selected':'')+'>規則的</option></select></label>'+
+ '<div style="display:flex;justify-content:flex-end;margin:5px 0 8px"><button id="organicPreset">手描き風の推奨設定</button></div>'+
+ rangeField('spacing','間隔',12,140)+rangeField('jitter','ばらつき',0,48)+rangeField('amplitude','波の大きさ',0,65)+rangeField('wavelength','波の周期',40,400)+rangeField('variation','形のゆらぎ',0,100)+rangeField('offset','位置',-150,150)+
+ '<div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>'+
+ '<section class="section"><div class="sectionHead"><h3>線</h3></div>'+colorField('stroke','色')+rangeField('width','太さ',1,40)+rangeField('opacity','不透明度 %',0,100)+'</section>'+
+ '<section class="section"><div class="sectionHead"><h3>縁取り</h3>'+switchField('outline','有効')+'</div><div class="effects" id="outlineEffects" aria-disabled="'+!l.outline+'">'+colorField('outlineColor','色')+rangeField('outlineWidth','幅',0,20)+'</div></section>'+
+ '<section class="section"><div class="sectionHead"><h3>シャドウ</h3>'+switchField('shadow','有効')+'</div><div class="effects" id="shadowEffects" aria-disabled="'+!l.shadow+'">'+colorField('shadowColor','色')+rangeField('shadowOpacity','濃さ %',0,100)+rangeField('shadowX','左右',-35,35)+rangeField('shadowY','上下',-35,35)+rangeField('shadowBlur','ぼかし',0,16)+'</div></section>';
+ updateEffectDisabled();
+ $('organicPreset').onclick=()=>{mutate(()=>Object.assign(l,{waveMode:'organic',spacing:72,jitter:25,amplitude:52,wavelength:300,variation:85}));message('手描き風の推奨設定を適用しました')};
+ $('randomize').onclick=()=>{mutate(()=>l.seed=Math.floor(Math.random()*2147483647));message('配置を再生成しました')};
+ $('properties').querySelectorAll('[data-k]').forEach(el=>{
+  el.addEventListener('input',()=>{
+   const k=el.dataset.k;if(!pending)pending=snapshot();
+   if(el.type==='checkbox')l[k]=el.checked;
+   else if(k in ranges){if(el.value==='')return;l[k]=clamp(el.value,...ranges[k],l[k])}
+   else l[k]=el.value;
+   $('properties').querySelectorAll('[data-k="'+k+'"]').forEach(other=>{if(other!==el)other.value=l[k]});
+   const hex=$('properties').querySelector('[data-hex="'+k+'"]');if(hex)hex.textContent=l[k];
+   updateEffectDisabled();renderPreview();if(k==='name'||k==='stroke'||k==='orientation')renderLayers();
+  });
+  el.addEventListener('change',()=>{if(el.type==='number')el.value=l[el.dataset.k];if(pending&&JSON.stringify(pending.state)!==JSON.stringify(state))push(pending);pending=null;});
+ });
+}
+function updateEffectDisabled(){
+ const l=state.layers[selected];if(!l)return;
+ $('properties').querySelectorAll('[data-k="variation"]').forEach(el=>el.disabled=l.waveMode!=='organic');
+ for(const k of ['outline','shadow']){const block=$(k+'Effects');block.setAttribute('aria-disabled',String(!l[k]));block.querySelectorAll('input').forEach(el=>el.disabled=!l[k])}
+}
+function renderAll(){pending=null;renderLayers();renderProps();renderPreview();history()}
+$('add').onclick=()=>mutate(()=>{const l=newLayer(state.layers.length+1);l.seed=Math.floor(Math.random()*2147483647);l.stroke='#557b93';l.width=3;l.spacing=65;l.outline=false;l.shadow=false;state.layers.push(l);selected=state.layers.length-1});
+$('duplicate').onclick=()=>mutate(()=>{const l=clone(state.layers[selected]);l.name+=' コピー';state.layers.splice(selected+1,0,l);selected++});
+$('remove').onclick=()=>mutate(()=>{state.layers.splice(selected,1);selected=Math.min(state.layers.length-1,selected)});
+$('up').onclick=()=>mutate(()=>{[state.layers[selected],state.layers[selected+1]]=[state.layers[selected+1],state.layers[selected]];selected++});
+$('down').onclick=()=>mutate(()=>{[state.layers[selected],state.layers[selected-1]]=[state.layers[selected-1],state.layers[selected]];selected--});
+$('bg').addEventListener('input',()=>{if(!pending)pending=snapshot();state.background=$('bg').value;renderPreview()});
+$('bg').addEventListener('change',()=>{if(pending&&JSON.stringify(pending.state)!==JSON.stringify(state))push(pending);pending=null});
+$('transparent').onchange=()=>mutate(()=>state.transparent=$('transparent').checked);
+function restore(s){state=s.state;selected=s.selected;renderAll()}
+$('undo').onclick=()=>{if(!undoStack.length)return;redoStack.push(snapshot());restore(undoStack.pop());message('元に戻しました')};
+$('redo').onclick=()=>{if(!redoStack.length)return;undoStack.push(snapshot());restore(redoStack.pop());message('やり直しました')};
+function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000)}
+$('save').onclick=()=>{download('pattern-project.json',JSON.stringify(state,null,2),'application/json');message('プロジェクトを保存しました')};
+$('export').onclick=()=>{download('pattern.svg',svgMarkup(state),'image/svg+xml');message('SVGを書き出しました')};
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{if(f.size>1000000)throw Error('ファイルが大きすぎます。');const loaded=normalize(JSON.parse(await f.text()));mutate(()=>{state=loaded;selected=state.layers.length-1});message('プロジェクトを開きました')}catch(err){message('読み込めません：'+err.message)}finally{$('file').value=''}};
+$('ai').onclick=()=>{$('aiText').value='以下はPattern Studio v1の編集可能なSVGパターン設定です。指定した変更だけを反映し、配置を変える指示がない限りseed・spacing・waveMode・variationなどは維持してください。version: 1の有効なJSON（.jsonファイル）として返してください。\n\n変更したいこと：\n\n'+JSON.stringify(state,null,2);$('aiDialog').showModal()};
+$('closeAi').onclick=()=>$('aiDialog').close();
+$('copyAi').onclick=async()=>{try{await navigator.clipboard.writeText($('aiText').value)}catch{$('aiText').focus();$('aiText').select();if(!document.execCommand('copy')){message('テキストを選択しました。Ctrl+Cでコピーしてください');return}}$('aiDialog').close();message('AI用テキストをコピーしました')};
+renderAll();
+</script>
+</body></html>
