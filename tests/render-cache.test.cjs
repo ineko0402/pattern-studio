@@ -10,6 +10,27 @@ const core = html.slice(html.indexOf('const SIZE='), html.indexOf('let state;'))
 // Rendering and frame scheduling live in one HTML file; provide browser stubs
 // for the latter while exercising the real geometry functions.
 const api = vm.runInNewContext(core + ';({newLayer,newTypedLayer,normalize,svgMarkup,layerGeometryCache,divisionPathCache})');
+const presetCore = html.slice(html.indexOf('const layerPresets='), html.indexOf('function addLayer('));
+const presets = vm.runInNewContext(core + presetCore + ';({layerPresets,makeAddedLayer,normalize,layerGeometry})');
+
+test('preset previews use reproducible editable geometry that survives JSON and style edits', () => {
+  for (const type of ['linePattern', 'mesh']) {
+    const geometries = new Set();
+    for (const preset of presets.layerPresets[type]) {
+      const preview = presets.makeAddedLayer(type, 1, preset);
+      const added = presets.makeAddedLayer(type, 2, preset);
+      const geometry = presets.layerGeometry(preview);
+      assert.equal(presets.layerGeometry(added), geometry);
+      geometries.add(geometry);
+      const loaded = presets.normalize(JSON.parse(JSON.stringify({version: 1, layers: [added]}))).layers[0];
+      assert.equal(loaded.seed, preset.values.seed);
+      assert.equal(presets.layerGeometry(loaded), geometry);
+      Object.assign(loaded, {stroke: '#ff4488', width: 12, outline: true, outlineWidth: 3, shadow: true});
+      assert.equal(presets.layerGeometry(loaded), geometry);
+    }
+    assert.equal(geometries.size, presets.layerPresets[type].length);
+  }
+});
 
 function uncached(doc) {
   api.layerGeometryCache.clear();

@@ -13,6 +13,7 @@ header{min-height:60px;background:#fff;border-bottom:1px solid var(--border);dis
 @media(max-width:760px){header{position:static;padding:10px 12px}.brand{flex-basis:100%}.workspace{height:auto;min-height:0;grid-template-columns:1fr 1fr;grid-template-rows:auto auto}.canvasPane{grid-column:1 / -1;grid-row:1;min-height:440px}.canvas{padding:10px 24px 22px}.sheet{width:min(100%,430px)}.left,.right{overflow:visible;border-top:1px solid var(--border)}.right{border-left:0}.canvasHead{height:40px}.toolbar{gap:5px}.toolbar button{padding:0 10px}.section{padding:12px 10px}.range{width:70px}.number{width:54px}}
 @media(max-width:440px){.workspace{display:flex;flex-direction:column}.canvasPane{order:-1;min-height:0}.canvas{min-height:0}.sheet{width:100%}.left,.right{border:0;border-bottom:1px solid var(--border)}.layerTools{justify-content:flex-start}.layerTools button{flex:0 1 auto}.range{width:120px}.layerlist{padding:0 12px}}
 .detailPanel{border-top:1px solid var(--border)}.detailPanel>summary,.seedDetails>summary{cursor:pointer;list-style:none;font-weight:650;display:flex;align-items:center;gap:8px;min-height:44px}.detailPanel>summary{padding:0 15px}.detailPanel>summary::-webkit-details-marker,.seedDetails>summary::-webkit-details-marker{display:none}.detailPanel>summary::before,.seedDetails>summary::before{content:'▸';font-size:12px;transition:transform .15s}.detailPanel[open]>summary::before,.seedDetails[open]>summary::before{transform:rotate(90deg)}.detailPanel>summary:focus-visible,.seedDetails>summary:focus-visible{outline:2px solid #006cdb;outline-offset:-2px}.detailPanel>summary .muted{margin-left:auto;font-weight:400}.detailPanel>.section{border:0;padding-top:0}.seedDetails{margin-top:4px}.seedDetails>summary{font-size:13px}.seedDetails .seedrow{margin:0 0 6px}
+.presetGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.presetCard{padding:7px;text-align:left;white-space:normal;display:flex;flex-direction:column;gap:7px}.presetCard svg{display:block;width:100%;aspect-ratio:1;background:#fff;border:1px solid var(--border);border-radius:4px}.presetCard span{padding:0 2px 3px;font-size:13px}.presetDialog{max-height:calc(100dvh - 32px);overflow:auto}@media(max-width:440px){.presetGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -45,6 +46,10 @@ header{min-height:60px;background:#fff;border-bottom:1px solid var(--border);dis
 <div id="properties"></div>
 </aside>
 </div>
+<dialog id="presetDialog" class="dialog presetDialog" aria-labelledby="presetTitle">
+<h2 id="presetTitle"></h2><div id="presetGrid" class="presetGrid"></div>
+<div class="actions"><button id="closePresets">キャンセル</button></div>
+</dialog>
 <dialog id="aiDialog" class="dialog">
 <h2>AIに渡す</h2>
 <p>このデータをChatGPTやCodexに渡して、直したいことを追加してください。返ってきたJSONを「開く」で読み込めます。アプリ内にAIは接続していません。</p>
@@ -446,7 +451,45 @@ function updateEffectDisabled(){
  for(const k of ['outline','shadow']){const block=$(k+'Effects');block.setAttribute('aria-disabled',String(!l[k]));block.querySelectorAll('input').forEach(el=>el.disabled=!l[k]);const indicator=$('properties').querySelector('[data-effect-indicator="'+k+'"]');if(indicator)indicator.textContent=l[k]?'オン':'オフ'}
 }
 function renderAll(){pending=null;renderLayers();renderProps();renderPreview();history()}
-$('add').onclick=()=>mutate(()=>{const type=$('addType').value;const l=type==='wave'?newLayer(state.layers.length+1):newTypedLayer(type,state.layers.length+1);l.seed=Math.floor(Math.random()*2147483647);l.stroke='#557b93';l.width=3;l.spacing=65;l.outline=false;l.shadow=false;state.layers.push(l);selected=state.layers.length-1});
+// Presets are ordinary layer values, not a new project format.
+const layerPresets={
+ linePattern:[
+  {name:'縦のライン',values:{seed:2101,divisionDirection:'vertical',divisionShape:'straight',divisionsX:8}},
+  {name:'格子',values:{seed:2102,divisionDirection:'grid',divisionShape:'straight',divisionsX:6,divisionsY:6}},
+  {name:'波のライン',values:{seed:2103,divisionDirection:'vertical',divisionShape:'regular',divisionsX:7,amplitude:24,wavelength:240}},
+  {name:'手描き風の格子',values:{seed:2104,divisionDirection:'grid',divisionShape:'organic',divisionsX:5,divisionsY:5,divisionJitter:35,amplitude:20,variation:65,wavelength:280}}
+ ],
+ mesh:[
+  {name:'整った三角網目',values:{seed:3101,meshDensity:5,meshJitter:0,meshCurve:0}},
+  {name:'ゆらぐ三角網目',values:{seed:3102,meshDensity:5,meshJitter:55,meshCurve:40}},
+  {name:'大きな三角網目',values:{seed:3103,meshDensity:4,meshJitter:80,meshCurve:70}},
+  {name:'細かな三角網目',values:{seed:3104,meshDensity:8,meshJitter:55,meshCurve:35}}
+ ]
+};
+function makeAddedLayer(type,n,preset){
+ const l=type==='wave'?newLayer(n):newTypedLayer(type,n);
+ Object.assign(l,{seed:Math.floor(Math.random()*2147483647),stroke:'#557b93',width:3,spacing:65,outline:false,shadow:false},preset?.values);
+ return l;
+}
+function addLayer(type,preset){
+ if(state.layers.length>=20)return;
+ mutate(()=>{state.layers.push(makeAddedLayer(type,state.layers.length+1,preset));selected=state.layers.length-1});
+}
+function showPresets(type){
+ $('presetTitle').textContent=(type==='mesh'?'三角網目':'ライン模様')+'の見本';
+ const grid=$('presetGrid');grid.replaceChildren();
+ for(const preset of layerPresets[type]){
+  const l=makeAddedLayer(type,1,preset),button=document.createElement('button');
+  button.type='button';button.className='presetCard';button.setAttribute('aria-label',preset.name+'を追加');
+  // Use the same geometry and styling as the resulting layer, without shared SVG IDs.
+  button.innerHTML='<svg viewBox="0 0 '+SIZE+' '+SIZE+'" aria-hidden="true"><rect width="'+SIZE+'" height="'+SIZE+'" fill="#fff"/><g fill="none" stroke="'+l.stroke+'" stroke-width="'+l.width+'" stroke-linecap="round" stroke-linejoin="round">'+layerGeometry(l)+'</g></svg><span>'+esc(preset.name)+'</span>';
+  button.onclick=()=>{$('presetDialog').close();addLayer(type,preset)};
+  grid.append(button);
+ }
+ $('presetDialog').showModal();
+}
+$('add').onclick=()=>{const type=$('addType').value;if(layerPresets[type])showPresets(type);else addLayer(type)};
+$('closePresets').onclick=()=>$('presetDialog').close();
 $('duplicate').onclick=()=>mutate(()=>{const l=clone(state.layers[selected]);l.name+=' コピー';state.layers.splice(selected+1,0,l);selected++});
 $('remove').onclick=()=>mutate(()=>{state.layers.splice(selected,1);selected=Math.min(state.layers.length-1,selected)});
 $('up').onclick=()=>mutate(()=>{[state.layers[selected],state.layers[selected+1]]=[state.layers[selected+1],state.layers[selected]];selected++});
