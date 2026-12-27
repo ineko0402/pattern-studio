@@ -462,6 +462,12 @@ const layerPresets={
   {name:'波のライン',values:{seed:2103,divisionDirection:'vertical',divisionShape:'regular',divisionsX:7,amplitude:24,wavelength:240}},
   {name:'手描き風の格子',values:{seed:2104,divisionDirection:'grid',divisionShape:'organic',divisionsX:5,divisionsY:5,divisionJitter:35,amplitude:20,variation:65,wavelength:280}}
  ],
+ circle:[
+  {name:'ひとつの円',values:{seed:4101,cx:360,cy:360,radius:160,columns:1,rows:1}},
+  {name:'整列した円',values:{seed:4102,cx:90,cy:90,radius:48,columns:4,rows:4,spacingX:180,spacingY:180}},
+  {name:'ばらついた円',values:{seed:4103,cx:90,cy:90,radius:42,columns:4,rows:4,spacingX:180,spacingY:180,positionJitter:35}},
+  {name:'重なる円',values:{seed:4104,cx:100,cy:100,radius:85,columns:4,rows:4,spacingX:165,spacingY:165}}
+ ],
  mesh:[
   {name:'整った三角網目',values:{seed:3101,meshDensity:5,meshJitter:0,meshCurve:0}},
   {name:'ゆらぐ三角網目',values:{seed:3102,meshDensity:5,meshJitter:55,meshCurve:40}},
@@ -479,7 +485,7 @@ function addLayer(type,preset){
  mutate(()=>{state.layers.push(makeAddedLayer(type,state.layers.length+1,preset));selected=state.layers.length-1});
 }
 function showPresets(type){
- $('presetTitle').textContent=(type==='mesh'?'三角網目':'ライン模様')+'の見本';
+ $('presetTitle').textContent=({mesh:'三角網目',linePattern:'ライン模様',circle:'円'})[type]+'の見本';
  const grid=$('presetGrid');grid.replaceChildren();
  for(const preset of layerPresets[type]){
   const l=makeAddedLayer(type,1,preset),button=document.createElement('button');

@@ -14,7 +14,7 @@ const presetCore = html.slice(html.indexOf('const layerPresets='), html.indexOf(
 const presets = vm.runInNewContext(core + presetCore + ';({layerPresets,makeAddedLayer,normalize,layerGeometry})');
 
 test('preset previews use reproducible editable geometry that survives JSON and style edits', () => {
-  for (const type of ['linePattern', 'mesh']) {
+  for (const type of ['linePattern', 'mesh', 'circle']) {
     const geometries = new Set();
     for (const preset of presets.layerPresets[type]) {
       const preview = presets.makeAddedLayer(type, 1, preset);
