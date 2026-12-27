@@ -226,7 +226,7 @@ function repeatGeometry(l,element){
 // inside the strokes. A junction-local stream makes variations repeatable.
 function junctionMarkup(p,directions,radius,width,seed){
  const fmt=v=>v.toFixed(2),arms=[];
- for(const d of directions){const length=Math.hypot(d.x,d.y);if(length<1e-9)continue;const x=d.x/length,y=d.y/length,angle=Math.atan2(y,x);if(!arms.some(a=>a.x*x+a.y*y>0.9999))arms.push({x,y,angle})}
+ for(const d of directions){const length=Math.hypot(d.x,d.y);if(length<1e-9)continue;const x=d.x/length,y=d.y/length,angle=Math.atan2(y,x);if(!arms.some(a=>a.x*x+a.y*y>0.9999))arms.push({x,y,angle,limit:d.limit??Infinity})}
  if(arms.length<2||radius<=0)return '';
  arms.sort((a,b)=>a.angle-b.angle);
  const random=rng((seed^Math.imul(Math.round(p.x*100),0x9e3779b1)^Math.imul(Math.round(p.y*100),0x85ebca6b))>>>0);
@@ -236,8 +236,11 @@ function junctionMarkup(p,directions,radius,width,seed){
   let angle=b.angle-a.angle;if(angle<=0)angle+=Math.PI*2;
   if(angle>=Math.PI-0.001)continue;
   const variation=0.85+random()*0.3,half=width*0.5;
-  // Acute wedges need a longer transition; cap it to avoid isolated blobs.
-  const reach=Math.min(radius*2.5+width,Math.max(radius,half/Math.tan(angle/2)*1.08))*variation;
+  // Narrow angles need a longer taper to emerge from the overlapping strokes.
+  // Mesh edges also supply their length so ink cannot reach the next node.
+  const sharpness=Math.max(0,1-angle/(Math.PI/2));
+  const requested=Math.max(radius*(1+0.7*sharpness),half/Math.tan(angle/2)*(1+0.8*Math.min(1,radius/Math.max(width,1))));
+  const reach=Math.min(radius*4+width,a.limit,b.limit,requested*variation);
   const inset=Math.min(half*0.88,reach*Math.tan(angle/2)*0.8);
   const ax=p.x+a.x*reach-a.y*inset,ay=p.y+a.y*reach+a.x*inset;
   const bx=p.x+b.x*reach+b.y*inset,by=p.y+b.y*reach-b.x*inset;
@@ -345,7 +348,8 @@ function meshGeometry(l){
    let last=kind==='L'?{x:ax-bx,y:ay-by}:kind==='Q'?{x:nums[0]-bx,y:nums[1]-by}:{x:nums[2]-bx,y:nums[3]-by};
    if(Math.hypot(first.x,first.y)<1e-9)first={x:bx-ax,y:by-ay};
    if(Math.hypot(last.x,last.y)<1e-9)last={x:ax-bx,y:ay-by};
-   for(const [node,dir] of [[a,first],[b,last]]){if(!edgeDirections.has(node))edgeDirections.set(node,[]);edgeDirections.get(node).push(dir)}
+   const limit=Math.hypot(bx-ax,by-ay)*0.45;
+   for(const [node,dir] of [[a,first],[b,last]]){if(!edgeDirections.has(node))edgeDirections.set(node,[]);edgeDirections.get(node).push({...dir,limit})}
   }
   paths.push('<path d="M'+fmt(a.x)+' '+fmt(a.y)+segment+'"/>');
  }
@@ -357,9 +361,10 @@ function meshGeometry(l){
  }
  if(l.meshJunction>0){
   const radius=Math.min(step*0.15,l.width*1.6*l.meshJunction/100);
-  for(let y=1;y<n;y++)for(let x=1;x<n;x++){
-   const p=points[y][x];
-   paths.push(junctionMarkup(p,edgeDirections.get(p)||[],radius,l.width,l.seed));
+  for(let y=0;y<=n;y++)for(let x=0;x<=n;x++){
+   const p=points[y][x],directions=edgeDirections.get(p)||[];
+   // Two outer-frame edges alone form a corner, not a line junction.
+   if(directions.length>=3)paths.push(junctionMarkup(p,directions,radius,l.width,l.seed));
   }
  }
  return paths.join('');
