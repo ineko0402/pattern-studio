@@ -68,6 +68,8 @@ const newTypedLayer=(type,n)=>({...newLayer(n),type,name:({wave:'波線',line:'�
 const isLinePattern=l=>l.type==='linePattern'||l.type==='line'&&l.lineMode==='division';
 const initial=()=>({version:1,background:'#ffffff',transparent:false,layers:[{...newLayer(),spacing:72,jitter:25,amplitude:52,wavelength:300,variation:85,stroke:'#18506b',width:2,outline:false,shadow:false}]});
 const ranges={variation:[0,100],spacing:[12,140],jitter:[0,48],amplitude:[0,65],wavelength:[40,400],offset:[-150,150],width:[1,40],opacity:[0,100],outlineWidth:[0,20],shadowOpacity:[0,100],shadowX:[-35,35],shadowY:[-35,35],shadowBlur:[0,16],seed:[0,2147483647],x1:[0,720],y1:[0,720],x2:[0,720],y2:[0,720],cx:[0,720],cy:[0,720],radius:[1,720],columns:[1,20],rows:[1,20],spacingX:[-720,720],spacingY:[-720,720],positionJitter:[0,200],divisionsX:[1,40],divisionsY:[1,40],divisionJitter:[0,100],divisionJunction:[0,100],phaseVariation:[0,100],clearance:[0,40],meshDensity:[2,12],meshJitter:[0,100],meshCurve:[0,100],meshJunction:[0,100]};
+// Preserve legacy zero and negative values without introducing project metadata.
+const circleSpacingMin=(l,k)=>l[k]<0?-720:l[k]===0?0:1;
 const colors=['stroke','outlineColor','shadowColor'];
 const flags=['visible','outline','shadow'];
 const adjustmentLabels={spacing:'間隔',jitter:'ばらつき',divisionJitter:'ばらつき %',divisionsX:'横の数',divisionsY:'縦の数'};
@@ -370,7 +372,7 @@ function renderLayers(){
  }
  $('up').disabled=selected<0||selected>=state.layers.length-1;$('down').disabled=selected<=0;$('remove').disabled=selected<0;$('duplicate').disabled=selected<0||state.layers.length>=20;$('add').disabled=state.layers.length>=20;
 }
-const rangeField=(k,label,min,max)=>'<label class="field"><span>'+label+'</span><input class="range" aria-label="'+label+'" data-k="'+k+'" type="range" min="'+min+'" max="'+max+'" value="'+state.layers[selected][k]+'"><input class="number" aria-label="'+label+'（数値）" data-k="'+k+'" type="number" min="'+min+'" max="'+max+'" value="'+state.layers[selected][k]+'"></label>';
+const rangeField=(k,label,min,max)=>{const l=state.layers[selected];if(l.type==='circle'&&['spacingX','spacingY'].includes(k))min=circleSpacingMin(l,k);return '<label class="field"><span>'+label+'</span><input class="range" aria-label="'+label+'" data-k="'+k+'" type="range" min="'+min+'" max="'+max+'" value="'+l[k]+'"><input class="number" aria-label="'+label+'（数値）" data-k="'+k+'" type="number" min="'+min+'" max="'+max+'" value="'+l[k]+'"></label>'};
 const colorField=(k,label)=>'<label class="field"><span>'+label+'</span><span class="color"><span data-hex="'+k+'">'+state.layers[selected][k]+'</span><input data-k="'+k+'" aria-label="'+label+'" type="color" value="'+state.layers[selected][k]+'"></span></label>';
 const switchField=(k,label)=>'<label class="checkLabel"><input class="check" data-k="'+k+'" type="checkbox" '+(state.layers[selected][k]?'checked':'')+'>'+label+'</label>';
 function rememberDisclosures(){
@@ -420,7 +422,7 @@ function renderProps(){
   el.addEventListener('input',()=>{
    const k=el.dataset.k;if(!pending){pending=snapshot();gestureAdjustment=null}
    if(el.type==='checkbox')l[k]=el.checked;
-   else if(k in ranges){if(el.value==='')return;l[k]=clamp(el.value,...ranges[k],l[k])}
+   else if(k in ranges){if(el.value==='')return;const min=l.type==='circle'&&['spacingX','spacingY'].includes(k)?Number(el.min):ranges[k][0];l[k]=clamp(el.value,min,ranges[k][1],l[k])}
    else l[k]=el.value;
    const spacingKeys=['visualSpacing','width','outline','outlineWidth','clearance','spacing','jitter','offset','divisionsX','divisionsY','divisionJitter','divisionDirection','lineMode','seed'];
    if(gestureAdjustment&&k in gestureAdjustment.before)gestureAdjustment.before[k]=l[k];
@@ -430,7 +432,7 @@ function renderProps(){
    if(k==='stroke')$('properties').querySelectorAll('[data-stroke-swatch]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.strokeSwatch===l.stroke)));
    updateEffectDisabled();updateDivisionSpacing();updateAdjustment();schedulePreview();if(k==='name'||k==='stroke'||k==='orientation')renderLayers();
   });
-  el.addEventListener('change',()=>{if(el.type==='number')el.value=l[el.dataset.k];if(pending&&JSON.stringify(pending.state)!==JSON.stringify(state))push(pending);pending=null;gestureAdjustment=null;flushPreview();if(['lineMode','divisionDirection','divisionShape'].includes(el.dataset.k))renderProps();});
+  el.addEventListener('change',()=>{const k=el.dataset.k;if(el.type==='number')el.value=l[k];if(l.type==='circle'&&['spacingX','spacingY'].includes(k))$('properties').querySelectorAll('[data-k="'+k+'"]').forEach(input=>input.min=circleSpacingMin(l,k));if(pending&&JSON.stringify(pending.state)!==JSON.stringify(state))push(pending);pending=null;gestureAdjustment=null;flushPreview();if(['lineMode','divisionDirection','divisionShape'].includes(k))renderProps();});
  });
 }
 function updateAdjustment(){
