@@ -12,6 +12,7 @@ header{min-height:60px;background:#fff;border-bottom:1px solid var(--border);dis
 @media(max-width:970px){.workspace{grid-template-columns:190px minmax(240px,1fr) 280px}.canvas{padding:12px 14px 18px}.panelTop{padding-inline:10px}.layerTools{padding-inline:8px}.section{padding-inline:12px}}
 @media(max-width:760px){header{position:static;padding:10px 12px}.brand{flex-basis:100%}.workspace{height:auto;min-height:0;grid-template-columns:1fr 1fr;grid-template-rows:auto auto}.canvasPane{grid-column:1 / -1;grid-row:1;min-height:440px}.canvas{padding:10px 24px 22px}.sheet{width:min(100%,430px)}.left,.right{overflow:visible;border-top:1px solid var(--border)}.right{border-left:0}.canvasHead{height:40px}.toolbar{gap:5px}.toolbar button{padding:0 10px}.section{padding:12px 10px}.range{width:70px}.number{width:54px}}
 @media(max-width:440px){.workspace{display:flex;flex-direction:column}.canvasPane{order:-1;min-height:0}.canvas{min-height:0}.sheet{width:100%}.left,.right{border:0;border-bottom:1px solid var(--border)}.layerTools{justify-content:flex-start}.layerTools button{flex:0 1 auto}.range{width:120px}.layerlist{padding:0 12px}}
+.detailPanel{border-top:1px solid var(--border)}.detailPanel>summary,.seedDetails>summary{cursor:pointer;list-style:none;font-weight:650;display:flex;align-items:center;gap:8px;min-height:44px}.detailPanel>summary{padding:0 15px}.detailPanel>summary::-webkit-details-marker,.seedDetails>summary::-webkit-details-marker{display:none}.detailPanel>summary::before,.seedDetails>summary::before{content:'▸';font-size:12px;transition:transform .15s}.detailPanel[open]>summary::before,.seedDetails[open]>summary::before{transform:rotate(90deg)}.detailPanel>summary:focus-visible,.seedDetails>summary:focus-visible{outline:2px solid #006cdb;outline-offset:-2px}.detailPanel>summary .muted{margin-left:auto;font-weight:400}.detailPanel>.section{border:0;padding-top:0}.seedDetails{margin-top:4px}.seedDetails>summary{font-size:13px}.seedDetails .seedrow{margin:0 0 6px}
 </style>
 </head>
 <body>
@@ -19,13 +20,13 @@ header{min-height:60px;background:#fff;border-bottom:1px solid var(--border);dis
 <div class="brand"><svg class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 2C14 8 -4 16 5 22M12 2C21 8 3 16 12 22M19 2C28 8 10 16 19 22"/></svg>Pattern Studio <span class="muted">v0.2</span></div>
 <div class="toolbar">
 <button id="undo" title="元に戻す">元に戻す</button><button id="redo" title="やり直す">やり直す</button><span class="separator"></span>
-<button id="load">開く</button><button id="save">プロジェクト保存</button><button id="ai">AIに渡す</button><button id="export" class="primary">SVG書き出し</button>
+<button id="load">開く</button><button id="save">プロジェクト保存</button><button id="ai">AIに渡す</button><button id="exportPng">PNG書き出し</button><button id="export" class="primary">SVG書き出し</button>
 <input type="file" accept=".json,application/json" id="file" hidden>
 </div>
 </header>
 <div class="workspace">
 <aside class="left" aria-label="レイヤー">
-<div class="panelTop"><span>レイヤー</span><button class="iconBtn" id="add" aria-label="レイヤーを追加">＋</button></div>
+<div class="panelTop"><span>レイヤー</span><select id="addType" class="select" aria-label="追加するレイヤーの種類"><option value="wave">波線</option><option value="line">直線</option><option value="circle">円</option><option value="mesh">三角網目</option></select><button class="iconBtn" id="add" aria-label="レイヤーを追加">＋</button></div>
 <div id="layers" class="layerlist"></div>
 <div class="layerTools"><button id="up" title="手前に移動">上へ</button><button id="down" title="奥に移動">下へ</button><button id="duplicate">複製</button><button id="remove">削除</button></div>
 <div class="doc divider">
@@ -55,11 +56,13 @@ header{min-height:60px;background:#fff;border-bottom:1px solid var(--border);dis
 const SIZE=720, KEY='pattern-studio-v01';
 const $=id=>document.getElementById(id);
 const clone=x=>JSON.parse(JSON.stringify(x));
-const newLayer=(n=1)=>({name:'波線 '+n,visible:true,seed:8241+n,orientation:'vertical',waveMode:'organic',variation:80,spacing:48,jitter:20,amplitude:11,wavelength:180,offset:0,stroke:'#242424',width:7,opacity:100,outline:true,outlineColor:'#ffffff',outlineWidth:2,shadow:true,shadowColor:'#4d7594',shadowOpacity:52,shadowX:5,shadowY:4,shadowBlur:2});
+const newLayer=(n=1)=>({type:'wave',name:'波線 '+n,visible:true,seed:8241+n,orientation:'vertical',waveMode:'organic',variation:80,spacing:48,jitter:20,amplitude:11,wavelength:180,offset:0,keepSpacing:true,visualSpacing:false,clearance:2,stroke:'#242424',width:7,opacity:100,outline:true,outlineColor:'#ffffff',outlineWidth:2,shadow:true,shadowColor:'#4d7594',shadowOpacity:52,shadowX:5,shadowY:4,shadowBlur:2});
+const newTypedLayer=(type,n)=>({...newLayer(n),type,name:({wave:'波線',line:'直線',circle:'円',mesh:'三角網目'})[type]+' '+n,x1:120,y1:360,x2:600,y2:360,cx:360,cy:360,radius:160,columns:1,rows:1,spacingX:80,spacingY:80,positionJitter:0,lineMode:'division',divisionDirection:'vertical',divisionShape:'straight',divisionsX:8,divisionsY:8,divisionJitter:0,divisionJunction:0,phaseVariation:0,meshDensity:5,meshJitter:55,meshCurve:40,meshStyle:'natural',meshJunction:30});
 const initial=()=>({version:1,background:'#ffffff',transparent:false,layers:[{...newLayer(),spacing:72,jitter:25,amplitude:52,wavelength:300,variation:85,stroke:'#18506b',width:2,outline:false,shadow:false}]});
-const ranges={variation:[0,100],spacing:[12,140],jitter:[0,48],amplitude:[0,65],wavelength:[40,400],offset:[-150,150],width:[1,40],opacity:[0,100],outlineWidth:[0,20],shadowOpacity:[0,100],shadowX:[-35,35],shadowY:[-35,35],shadowBlur:[0,16],seed:[0,2147483647]};
+const ranges={variation:[0,100],spacing:[12,140],jitter:[0,48],amplitude:[0,65],wavelength:[40,400],offset:[-150,150],width:[1,40],opacity:[0,100],outlineWidth:[0,20],shadowOpacity:[0,100],shadowX:[-35,35],shadowY:[-35,35],shadowBlur:[0,16],seed:[0,2147483647],x1:[0,720],y1:[0,720],x2:[0,720],y2:[0,720],cx:[0,720],cy:[0,720],radius:[1,720],columns:[1,20],rows:[1,20],spacingX:[-720,720],spacingY:[-720,720],positionJitter:[0,200],divisionsX:[1,40],divisionsY:[1,40],divisionJitter:[0,100],divisionJunction:[0,100],phaseVariation:[0,100],clearance:[0,40],meshDensity:[2,12],meshJitter:[0,100],meshCurve:[0,100],meshJunction:[0,100]};
 const colors=['stroke','outlineColor','shadowColor'];
 const flags=['visible','outline','shadow'];
+const adjustmentLabels={spacing:'間隔',jitter:'ばらつき',divisionJitter:'ばらつき %',divisionsX:'横の分割数',divisionsY:'縦の分割数'};
 const clamp=(v,min,max,def)=>{let n=Number(v);return Number.isFinite(n)?Math.max(min,Math.min(max,Math.round(n))):def};
 const color=(v,def)=>typeof v==='string'&&/^#[0-9a-fA-F]{6}$/.test(v)?v.toLowerCase():def;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -68,19 +71,39 @@ function normalize(raw){
  if(raw.layers.length>20)throw Error('レイヤーは20枚までです。');
  return {version:1,background:color(raw.background,'#ffffff'),transparent:raw.transparent===true,layers:raw.layers.map((o,i)=>{
   if(!o||typeof o!=='object')throw Error('不正なレイヤーが含まれています。');
-  const l=newLayer(i+1);l.name=typeof o.name==='string'?o.name.slice(0,100):l.name;
-  for(const [k,[a,b]] of Object.entries(ranges))l[k]=clamp(o[k],a,b,l[k]);
+  // Version 1 files written before layer types existed are wave layers.
+  const type=o.type===undefined?'wave':o.type;
+  if(!['wave','line','circle','mesh'].includes(type))throw Error('未対応のレイヤー種類です：'+String(type));
+  const l=type==='wave'?newLayer(i+1):newTypedLayer(type,i+1);l.name=typeof o.name==='string'?o.name.slice(0,100):l.name;
+  for(const [k,[a,b]] of Object.entries(ranges))if(k in l)l[k]=clamp(o[k],a,b,l[k]);
   for(const k of colors)l[k]=color(o[k],l[k]);
   for(const k of flags)if(typeof o[k]==='boolean')l[k]=o[k];
+  l.keepSpacing=o.keepSpacing===true;
+  l.visualSpacing=o.visualSpacing===true;
   l.orientation=o.orientation==='horizontal'?'horizontal':'vertical';
   // Older v0.1 projects keep their existing regular geometry.
   l.waveMode=o.waveMode==='organic'?'organic':'regular';
+  if(type==='line'){
+   l.lineMode=o.lineMode==='division'?'division':'repeat';
+   l.divisionDirection=['vertical','horizontal','grid'].includes(o.divisionDirection)?o.divisionDirection:'vertical';
+   l.divisionShape=['straight','regular','organic'].includes(o.divisionShape)?o.divisionShape:'straight';
+  }
+  if(type==='mesh'){l.meshStyle=o.meshStyle==='natural'?'natural':'legacy';if(o.meshJunction===undefined)l.meshJunction=0}
+  if(o.spacingAdjustment&&typeof o.spacingAdjustment==='object'){
+   const before={},after={};
+   for(const k of Object.keys(adjustmentLabels))if(k in l&&Number.isFinite(o.spacingAdjustment.before?.[k])&&Number.isFinite(o.spacingAdjustment.after?.[k])){
+    before[k]=clamp(o.spacingAdjustment.before[k],...ranges[k],l[k]);after[k]=clamp(o.spacingAdjustment.after[k],...ranges[k],l[k]);
+   }
+   if(Object.keys(before).length)l.spacingAdjustment={before,after};
+  }
   return l;
  })};
 }
 let state;
 try{state=normalize(JSON.parse(localStorage.getItem(KEY)))}catch{state=initial()}
-let selected=state.layers.length-1, undoStack=[],redoStack=[], pending=null;
+let selected=state.layers.length-1, undoStack=[],redoStack=[], pending=null, gestureAdjustment=null;
+// Presentation-only state: never written to a project or its undo history.
+const disclosureState={seed:false,outline:false,shadow:false};
 function rng(a){let t=a>>>0;return()=>{t=(t+0x6D2B79F5)|0;let x=Math.imul(t^t>>>15,t|1);x^=x+Math.imul(x^x>>>7,x|61);return ((x^x>>>14)>>>0)/4294967296}}
 // Independent smooth random fields change each line's speed, size and drift over its length.
 function naturalPath(l,base,lineIndex){
@@ -108,8 +131,70 @@ function naturalPath(l,base,lineIndex){
  }
  return d.join(' ');
 }
-function paths(l){
- const random=rng(l.seed), out=[];
+// Scale each complete curve around its baseline, preserving its smooth shape.
+// Neighbouring curves each stay within 40% of their closest baseline gap.
+function limitPath(d,base,gap){
+ const re=/([ML])(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g;
+ let max=0;for(const m of d.matchAll(re))max=Math.max(max,Math.abs(Number(m[2])-base));
+ const scale=max?Math.min(1,Math.max(0,gap)*0.4/max):1;
+ if(scale===1)return d;
+ return d.replace(re,(_,cmd,x,y)=>cmd+(base+(Number(x)-base)*scale).toFixed(2)+' '+y);
+}
+// Bound the whole polyline, including its slope, so the round stroke envelopes
+// of neighbours fit within their shared baseline gap. Keep the seed untouched.
+function limitVisualPath(d,base,gap,l){
+ if(!Number.isFinite(gap))return d;
+ const re=/([ML])(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g;
+ let max=0,slope=0,prev=null;
+ for(const m of d.matchAll(re)){const x=Number(m[2]),y=Number(m[3]);max=Math.max(max,Math.abs(x-base));if(prev&&y!==prev.y)slope=Math.max(slope,Math.abs((x-prev.x)/(y-prev.y)));prev={x,y}}
+ const diameter=l.width+(l.outline?2*l.outlineWidth:0)+l.clearance+0.03;
+ let lo=0,hi=1;
+ for(let i=0;i<32;i++){const mid=(lo+hi)/2;if(2*max*mid+diameter*Math.hypot(1,slope*mid)<=gap)lo=mid;else hi=mid}
+ if(lo>0.999999)return d;
+ return d.replace(re,(_,cmd,x,y)=>cmd+(base+(Number(x)-base)*lo).toFixed(2)+' '+y);
+}
+function minimumBaselineGap(l,onlyAxis){
+ let min=Infinity;
+ if(l.type==='wave'){
+  const random=rng(l.seed);let x=-200+l.offset,n=0;
+  while(x<SIZE+220&&n<360){random();const gap=Math.max(6,l.spacing+(random()*2-1)*l.jitter);const next=x+gap;if(next<SIZE+220&&n+1<360)min=Math.min(min,gap);x=next;n++}
+ }else if(l.type==='line'&&l.lineMode==='division'){
+  for(const axis of ['vertical','horizontal']){
+   if(onlyAxis&&axis!==onlyAxis)continue;
+   if(l.divisionDirection!=='grid'&&l.divisionDirection!==axis)continue;
+   const count=axis==='vertical'?l.divisionsX:l.divisionsY,gap=SIZE/count;let previous=null;
+   for(let i=1;i<count;i++){const random=rng((l.seed^Math.imul(i,0x9e3779b1)^(axis==='vertical'?0x1234abcd:0x5678dcba))>>>0);const pos=Number((gap*(i+(random()*2-1)*0.49*l.divisionJitter/100)).toFixed(2));if(previous!==null)min=Math.min(min,pos-previous);previous=pos}
+  }
+ }
+ return min;
+}
+// Keep the requested number of divisions where possible; reduce randomness
+// first, then adjust only the axes whose baseline gaps remain too small.
+function autoSpace(l){
+ if(!l.visualSpacing||!(l.type==='wave'||l.type==='line'&&l.lineMode==='division'))return false;
+ const required=l.width+(l.outline?2*l.outlineWidth:0)+l.clearance+0.03;
+ const before=[l.jitter,l.spacing,l.divisionJitter,l.divisionsX,l.divisionsY].join(',');
+ if(l.type==='wave'){
+  while(l.jitter>0&&minimumBaselineGap(l)<required)l.jitter--;
+  if(minimumBaselineGap(l)<required)l.spacing=Math.min(ranges.spacing[1],Math.max(l.spacing,Math.ceil(required)));
+ }else{
+  while(l.divisionJitter>0&&minimumBaselineGap(l)<required)l.divisionJitter--;
+  for(const [axis,key] of [['vertical','divisionsX'],['horizontal','divisionsY']]){
+   while(l[key]>2&&minimumBaselineGap(l,axis)<required)l[key]--;
+  }
+ }
+ return before!==[l.jitter,l.spacing,l.divisionJitter,l.divisionsX,l.divisionsY].join(',');
+}
+function recordAutoSpace(l,previous){
+ const values={};for(const k of Object.keys(adjustmentLabels))if(k in l)values[k]=l[k];
+ if(!autoSpace(l))return previous||null;
+ const record=previous||{before:{},after:{}};
+ for(const k of Object.keys(values))if(values[k]!==l[k]){if(!(k in record.before))record.before[k]=values[k];record.after[k]=l[k]}
+ l.spacingAdjustment=record;
+ return record;
+}
+function wavePaths(l){
+ const random=rng(l.seed), out=[],bases=[];
  let x=-200+l.offset,n=0;
  // Each random draw depends only on the seed and line index.
  while(x<SIZE+220 && n<360){
@@ -120,25 +205,188 @@ function paths(l){
    const xx=x+l.amplitude*Math.sin(y*Math.PI*2/l.wavelength+p);
    d.push((d.length?'L':'M')+xx.toFixed(2)+' '+y);
   }
-  out.push(l.waveMode==='organic'?naturalPath(l,x,n):d.join(' ')); x+=Math.max(6,gap);n++;
+  bases.push(x);out.push(l.waveMode==='organic'?naturalPath(l,x,n):d.join(' ')); x+=Math.max(6,gap);n++;
  }
- return out;
+ return l.visualSpacing||l.keepSpacing?out.map((d,i)=>{const gap=Math.min(i?bases[i]-bases[i-1]:Infinity,i+1<bases.length?bases[i+1]-bases[i]:Infinity);return l.visualSpacing?limitVisualPath(d,bases[i],gap,l):limitPath(d,bases[i],gap)}):out;
+}
+// Geometry renderers return SVG elements in local layer coordinates. Styling,
+// visibility, ordering and effects are applied independently by svgMarkup.
+function repeatGeometry(l,element){
+ const result=[];
+ for(let row=0;row<l.rows;row++)for(let col=0;col<l.columns;col++){
+  // A cell's random offset depends on its own coordinates, not traversal order or styling.
+  const random=rng((l.seed^Math.imul(row+1,0x9e3779b1)^Math.imul(col+1,0x85ebca6b))>>>0);
+  const dx=col*l.spacingX+(row||col?(random()*2-1)*l.positionJitter:0);
+  const dy=row*l.spacingY+(row||col?(random()*2-1)*l.positionJitter:0);
+  result.push(dx||dy?'<g transform="translate('+dx.toFixed(2)+' '+dy.toFixed(2)+')">'+element+'</g>':element);
+ }
+ return result.join('');
+}
+// Fill the gaps between adjacent strokes with tapered ink, keeping the ends
+// inside the strokes. A junction-local stream makes variations repeatable.
+function junctionMarkup(p,directions,radius,width,seed){
+ const fmt=v=>v.toFixed(2),arms=[];
+ for(const d of directions){const length=Math.hypot(d.x,d.y);if(length<1e-9)continue;const x=d.x/length,y=d.y/length,angle=Math.atan2(y,x);if(!arms.some(a=>a.x*x+a.y*y>0.9999))arms.push({x,y,angle})}
+ if(arms.length<2||radius<=0)return '';
+ arms.sort((a,b)=>a.angle-b.angle);
+ const random=rng((seed^Math.imul(Math.round(p.x*100),0x9e3779b1)^Math.imul(Math.round(p.y*100),0x85ebca6b))>>>0);
+ let d='';
+ for(let i=0;i<arms.length;i++){
+  const a=arms[i],b=arms[(i+1)%arms.length];
+  let angle=b.angle-a.angle;if(angle<=0)angle+=Math.PI*2;
+  if(angle>=Math.PI-0.001)continue;
+  const variation=0.85+random()*0.3,half=width*0.5;
+  // Acute wedges need a longer transition; cap it to avoid isolated blobs.
+  const reach=Math.min(radius*2.5+width,Math.max(radius,half/Math.tan(angle/2)*1.08))*variation;
+  const inset=Math.min(half*0.88,reach*Math.tan(angle/2)*0.8);
+  const ax=p.x+a.x*reach-a.y*inset,ay=p.y+a.y*reach+a.x*inset;
+  const bx=p.x+b.x*reach+b.y*inset,by=p.y+b.y*reach-b.x*inset;
+  const ca=0.42+random()*0.16,cb=0.42+random()*0.16;
+  d+='M'+fmt(p.x)+' '+fmt(p.y)+' L'+fmt(ax)+' '+fmt(ay)+' C'+fmt(ax-a.x*reach*ca)+' '+fmt(ay-a.y*reach*ca)+' '+fmt(bx-b.x*reach*cb)+' '+fmt(by-b.y*reach*cb)+' '+fmt(bx)+' '+fmt(by)+' Z';
+ }
+ return d?'<path data-junction="true" fill="currentColor" stroke="currentColor" d="'+d+'"/>':'';
+}
+function divisionJunctions(l,vertical,horizontal){
+ // The division paths are polylines, so intersect the actual rendered segments.
+ // X buckets avoid comparing every pair of segments on dense grids.
+ const buckets=new Map(),step=8,seen=new Set(),hits=[];
+ function points(markup,axis){
+  if(markup.startsWith('<line ')){
+   const nums=[...markup.matchAll(/(?:x1|y1|x2|y2)="(-?[\d.]+)"/g)].map(m=>Number(m[1]));
+   return [{x:nums[0],y:nums[1]},{x:nums[2],y:nums[3]}];
+  }
+  const d=markup.match(/d="([^"]+)"/)[1];
+  return [...d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map(m=>axis==='vertical'?{x:Number(m[1]),y:Number(m[2])}:{x:SIZE-Number(m[2]),y:Number(m[1])});
+ }
+ function segments(markup,axis){const p=points(markup,axis),out=[];for(let i=1;i<p.length;i++)out.push({a:p[i-1],b:p[i]});return out}
+ for(const path of horizontal)for(const seg of segments(path,'horizontal')){
+  const min=Math.max(0,Math.floor(Math.min(seg.a.x,seg.b.x)/step)),max=Math.min(SIZE/step,Math.floor(Math.max(seg.a.x,seg.b.x)/step));
+  for(let bin=min;bin<=max;bin++){if(!buckets.has(bin))buckets.set(bin,[]);buckets.get(bin).push(seg)}
+ }
+ for(const path of vertical)for(const v of segments(path,'vertical')){
+  const min=Math.max(0,Math.floor(Math.min(v.a.x,v.b.x)/step)),max=Math.min(SIZE/step,Math.floor(Math.max(v.a.x,v.b.x)/step)),candidates=new Set();
+  for(let bin=min;bin<=max;bin++)for(const h of buckets.get(bin)||[])candidates.add(h);
+  for(const h of candidates){
+   if(Math.max(v.a.y,v.b.y)<Math.min(h.a.y,h.b.y)||Math.min(v.a.y,v.b.y)>Math.max(h.a.y,h.b.y))continue;
+   const rx=v.b.x-v.a.x,ry=v.b.y-v.a.y,sx=h.b.x-h.a.x,sy=h.b.y-h.a.y,den=rx*sy-ry*sx;
+   if(Math.abs(den)<1e-9)continue;
+   const qx=h.a.x-v.a.x,qy=h.a.y-v.a.y,t=(qx*sy-qy*sx)/den,u=(qx*ry-qy*rx)/den;
+   if(t< -1e-9||t>1+1e-9||u< -1e-9||u>1+1e-9)continue;
+   const x=v.a.x+t*rx,y=v.a.y+t*ry;if(x<0||x>SIZE||y<0||y>SIZE)continue;
+   const key=Math.round(x*20)+','+Math.round(y*20);if(!seen.has(key)){seen.add(key);hits.push({x,y,directions:[{x:rx,y:ry},{x:-rx,y:-ry},{x:sx,y:sy},{x:-sx,y:-sy}]})}
+  }
+ }
+ const radius=Math.min(SIZE/Math.max(l.divisionsX,l.divisionsY)*0.15,l.width*1.6*l.divisionJunction/100);
+ return hits.map(p=>junctionMarkup(p,p.directions,radius,l.width,l.seed)).join('');
+}
+function divisionGeometry(l){
+ const result=[],axisPaths={vertical:[],horizontal:[]};
+ for(const axis of ['vertical','horizontal']){
+  if(l.divisionDirection!=='grid'&&l.divisionDirection!==axis)continue;
+  const append=markup=>{result.push(markup);if(l.divisionDirection==='grid'&&l.divisionJunction>0)axisPaths[axis].push(markup)};
+  const count=axis==='vertical'?l.divisionsX:l.divisionsY, gap=SIZE/count;
+  const positions=[];
+  for(let i=1;i<count;i++){
+   const random=rng((l.seed^Math.imul(i,0x9e3779b1)^(axis==='vertical'?0x1234abcd:0x5678dcba))>>>0);
+   positions.push(Number((gap*(i+(random()*2-1)*0.49*l.divisionJitter/100)).toFixed(2)));
+  }
+  for(let i=1;i<count;i++){
+   const random=rng((l.seed^Math.imul(i,0x9e3779b1)^(axis==='vertical'?0x1234abcd:0x5678dcba))>>>0);
+   random();const pos=positions[i-1].toFixed(2);
+   if(l.divisionShape==='straight')append(axis==='vertical'?'<line x1="'+pos+'" y1="0" x2="'+pos+'" y2="'+SIZE+'"/>':'<line x1="0" y1="'+pos+'" x2="'+SIZE+'" y2="'+pos+'"/>');
+   else{
+    let d;
+    if(l.divisionShape==='organic')d=naturalPath(l,Number(pos),i+(axis==='horizontal'?10000:0));
+    else{const phase=(random()*2-1)*Math.PI*l.phaseVariation/100;const points=[];for(let y=-90;y<=SIZE+90;y+=6)points.push((points.length?'L':'M')+(Number(pos)+l.amplitude*Math.sin(y*Math.PI*2/l.wavelength+phase)).toFixed(2)+' '+y);d=points.join(' ')}
+    if(l.visualSpacing||l.keepSpacing){const index=i-1,near=Math.min(index?positions[index]-positions[index-1]:Infinity,index+1<positions.length?positions[index+1]-positions[index]:Infinity);d=l.visualSpacing?limitVisualPath(d,Number(pos),near,l):limitPath(d,Number(pos),near)}
+    append('<path d="'+d+'"'+(axis==='horizontal'?' transform="translate('+SIZE+' 0) rotate(90)"':'')+'/>');
+   }
+  }
+ }
+ return result.join('')+(l.divisionDirection==='grid'&&l.divisionJunction>0?divisionJunctions(l,axisPaths.vertical,axisPaths.horizontal):'');
+}
+function meshGeometry(l){
+ const n=l.meshDensity-1,step=SIZE/n,random=rng(l.seed),points=[];
+ const fmt=v=>v.toFixed(2);
+ for(let y=0;y<=n;y++){
+  const row=[];
+  for(let x=0;x<=n;x++){
+   const dx=(random()*2-1)*step*0.25*l.meshJitter/100,dy=(random()*2-1)*step*0.25*l.meshJitter/100;
+   row.push({x:x*step+(x>0&&x<n?dx:0),y:y*step+(y>0&&y<n?dy:0)});
+  }
+  points.push(row);
+ }
+ const paths=[],edgeDirections=new Map();let edgeIndex=0;
+ function tangent(a,b){const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;return {x:dx/len,y:dy/len}}
+ function edge(a,b,boundary=false,ta=null,tb=null){
+  const bend=(random()*2-1)*0.12*l.meshCurve/100;
+  const cx=(a.x+b.x)/2-(b.y-a.y)*bend,cy=(a.y+b.y)/2+(b.x-a.x)*bend;
+  const local=rng((l.seed^Math.imul(++edgeIndex,0x9e3779b1)^0x4f1bbcdc)>>>0);
+  let segment;
+  if(boundary)segment=' L'+fmt(b.x)+' '+fmt(b.y);
+  else if(l.meshStyle!=='natural')segment=' Q'+fmt(cx)+' '+fmt(cy)+' '+fmt(b.x)+' '+fmt(b.y);
+  else{
+   const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy),amount=l.meshCurve/100,straight=tangent(a,b);
+   const start=ta||straight,end=tb||straight;
+   // Shared node tangents keep adjacent horizontal and vertical edges flowing;
+   // a separate per-edge random stream gives diagonals a subtle asymmetric bend.
+   const asym=ta?0:(local()*2-1)*0.08*amount;
+   const ux=(straight.x*(1-amount)+start.x*amount)*len/3,uy=(straight.y*(1-amount)+start.y*amount)*len/3;
+   const vx=(straight.x*(1-amount)+end.x*amount)*len/3,vy=(straight.y*(1-amount)+end.y*amount)*len/3;
+   segment=' C'+fmt(a.x+ux-dy*asym)+' '+fmt(a.y+uy+dx*asym)+' '+fmt(b.x-vx-dy*bend)+' '+fmt(b.y-vy+dx*bend)+' '+fmt(b.x)+' '+fmt(b.y);
+   if(ta){segment=' C'+fmt(a.x+ux)+' '+fmt(a.y+uy)+' '+fmt(b.x-vx)+' '+fmt(b.y-vy)+' '+fmt(b.x)+' '+fmt(b.y)}
+  }
+  if(l.meshJunction>0){
+   const nums=(segment.match(/-?\d+(?:\.\d+)?/g)||[]).map(Number),kind=segment.trim()[0];
+   const ax=Number(fmt(a.x)),ay=Number(fmt(a.y)),bx=Number(fmt(b.x)),by=Number(fmt(b.y));
+   let first=kind==='L'?{x:bx-ax,y:by-ay}:{x:nums[0]-ax,y:nums[1]-ay};
+   let last=kind==='L'?{x:ax-bx,y:ay-by}:kind==='Q'?{x:nums[0]-bx,y:nums[1]-by}:{x:nums[2]-bx,y:nums[3]-by};
+   if(Math.hypot(first.x,first.y)<1e-9)first={x:bx-ax,y:by-ay};
+   if(Math.hypot(last.x,last.y)<1e-9)last={x:ax-bx,y:ay-by};
+   for(const [node,dir] of [[a,first],[b,last]]){if(!edgeDirections.has(node))edgeDirections.set(node,[]);edgeDirections.get(node).push(dir)}
+  }
+  paths.push('<path d="M'+fmt(a.x)+' '+fmt(a.y)+segment+'"/>');
+ }
+ for(let y=0;y<=n;y++)for(let x=0;x<n;x++)edge(points[y][x],points[y][x+1],y===0||y===n,tangent(points[y][Math.max(0,x-1)],points[y][Math.min(n,x+1)]),tangent(points[y][Math.max(0,x)],points[y][Math.min(n,x+2)]));
+ for(let y=0;y<n;y++)for(let x=0;x<=n;x++)edge(points[y][x],points[y+1][x],x===0||x===n,tangent(points[Math.max(0,y-1)][x],points[Math.min(n,y+1)][x]),tangent(points[Math.max(0,y)][x],points[Math.min(n,y+2)][x]));
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const diagonal=random()<0.5;
+  edge(diagonal?points[y][x]:points[y][x+1],diagonal?points[y+1][x+1]:points[y+1][x]);
+ }
+ if(l.meshJunction>0){
+  const radius=Math.min(step*0.15,l.width*1.6*l.meshJunction/100);
+  for(let y=1;y<n;y++)for(let x=1;x<n;x++){
+   const p=points[y][x];
+   paths.push(junctionMarkup(p,edgeDirections.get(p)||[],radius,l.width,l.seed));
+  }
+ }
+ return paths.join('');
+}
+const layerTypes={wave:{geometry:l=>wavePaths(l).map(d=>'<path d="'+d+'"/>').join('')},line:{geometry:l=>l.lineMode==='division'?divisionGeometry(l):repeatGeometry(l,'<line x1="'+l.x1+'" y1="'+l.y1+'" x2="'+l.x2+'" y2="'+l.y2+'"/>')},circle:{geometry:l=>repeatGeometry(l,'<circle cx="'+l.cx+'" cy="'+l.cy+'" r="'+l.radius+'"/>')},mesh:{geometry:meshGeometry}};
+function layerGeometry(l){
+ const renderer=layerTypes[l.type];
+ if(!renderer)throw Error('未対応のレイヤー種類です：'+String(l.type));
+ return renderer.geometry(l);
 }
 function svgMarkup(doc){
  const defs=[], groups=[];
  doc.layers.forEach((l,i)=>{
   if(!l.visible)return;
-  const all=paths(l).map(d=>'<path d="'+d+'"/>').join('');
-  const geom='g'+i, filter='shadow'+i;
-  defs.push('<g id="'+geom+'">'+all+'</g>');
+  const all=layerGeometry(l);
+  const geom='g'+i, filter='shadow'+i,junction='junction'+i,markerStart=all.indexOf('<path data-junction="true"'),hasJunctions=markerStart>=0;
+  defs.push('<g id="'+geom+'">'+(hasJunctions?all.slice(0,markerStart):all)+'</g>');
+  if(hasJunctions)defs.push('<g id="'+junction+'">'+all.slice(markerStart)+'</g>');
   if(l.shadow && l.shadowBlur>0)defs.push('<filter id="'+filter+'" x="-100%" y="-100%" width="300%" height="300%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="'+l.shadowBlur+'"/></filter>');
-  const use=(stroke,width,extra='')=>'<use href="#'+geom+'" xlink:href="#'+geom+'" stroke="'+stroke+'" stroke-width="'+width+'" '+extra+'/>';
+  const use=(stroke,width,extra='',target=geom)=>'<use href="#'+target+'" xlink:href="#'+target+'" stroke="'+stroke+'" stroke-width="'+width+'" '+((l.type==='mesh'&&l.meshJunction>0||l.type==='line'&&l.lineMode==='division'&&l.divisionDirection==='grid'&&l.divisionJunction>0)?'color="'+stroke+'" ':'')+extra+'/>';
   const total=l.width+(l.outline?2*l.outlineWidth:0);
   let content='';
-  if(l.shadow)content+=use(l.shadowColor,total,'opacity="'+l.shadowOpacity/100+'" transform="translate('+l.shadowX+' '+l.shadowY+')" '+(l.shadowBlur?'filter="url(#'+filter+')"':''));
-  if(l.outline&&l.outlineWidth)content+=use(l.outlineColor,total);
-  content+=use(l.stroke,l.width);
-  groups.push('<g id="layer-'+(i+1)+'" inkscape:groupmode="layer" inkscape:label="'+esc(l.name)+'" opacity="'+l.opacity/100+'" fill="none" stroke-linecap="round" stroke-linejoin="round" '+(l.orientation==='horizontal'?'transform="translate('+SIZE+' 0) rotate(90)"':'')+'>'+content+'</g>');
+  if(l.shadow){
+   const attributes='opacity="'+l.shadowOpacity/100+'" transform="translate('+l.shadowX+' '+l.shadowY+')" '+(l.shadowBlur?'filter="url(#'+filter+')"':'');
+   content+=hasJunctions?'<g '+attributes+'>'+use(l.shadowColor,total)+use(l.shadowColor,l.outline?2*l.outlineWidth:0,'',junction)+'</g>':use(l.shadowColor,total,attributes);
+  }
+  if(l.outline&&l.outlineWidth){content+=use(l.outlineColor,total);if(hasJunctions)content+=use(l.outlineColor,2*l.outlineWidth,'',junction)}
+  content+=use(l.stroke,l.width);if(hasJunctions)content+=use(l.stroke,0,'',junction);
+  groups.push('<g id="layer-'+(i+1)+'" inkscape:groupmode="layer" inkscape:label="'+esc(l.name)+'" opacity="'+l.opacity/100+'" fill="none" stroke-linecap="round" stroke-linejoin="round" '+(l.type==='wave'&&l.orientation==='horizontal'?'transform="translate('+SIZE+' 0) rotate(90)"':'')+'>'+content+'</g>');
  });
  return '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="'+SIZE+'" height="'+SIZE+'" viewBox="0 0 '+SIZE+' '+SIZE+'" overflow="hidden"><defs>'+defs.join('')+'</defs>'+(doc.transparent?'':'<rect width="'+SIZE+'" height="'+SIZE+'" fill="'+doc.background+'"/>')+groups.join('')+'</svg>';
 }
@@ -153,7 +401,8 @@ function renderLayers(){
  $('layers').innerHTML='';
  for(let i=state.layers.length-1;i>=0;i--){
   const l=state.layers[i],div=document.createElement('div');div.className='layer'+(i===selected?' selected':'');
-  const pick=document.createElement('button');pick.className='pick';pick.setAttribute('aria-pressed',i===selected);pick.innerHTML='<span class="thumb"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="'+l.stroke+'" stroke-width="2.4" stroke-linecap="round"><g '+(l.orientation==='horizontal'?'transform="translate(28 0) rotate(90)"':'')+'><path d="M5 1 Q12 8 5 14 Q-2 20 5 27M14 1 Q21 8 14 14 Q7 20 14 27M23 1 Q30 8 23 14 Q16 20 23 27"/></g></svg></span><span class="layerName">'+esc(l.name||'名称未設定')+'</span>';
+  const icon=l.type==='line'?'<path d="M4 24 L24 4"/>':l.type==='circle'?'<circle cx="14" cy="14" r="10"/>':l.type==='mesh'?'<path d="M3 3H25V25H3Z M3 13L13 3 25 13 13 25 3 13M13 3V25 M3 13H25"/>':'<g '+(l.orientation==='horizontal'?'transform="translate(28 0) rotate(90)"':'')+'><path d="M5 1 Q12 8 5 14 Q-2 20 5 27M14 1 Q21 8 14 14 Q7 20 14 27M23 1 Q30 8 23 14 Q16 20 23 27"/></g>';
+  const pick=document.createElement('button');pick.className='pick';pick.setAttribute('aria-pressed',i===selected);pick.innerHTML='<span class="thumb"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="'+l.stroke+'" stroke-width="2.4" stroke-linecap="round">'+icon+'</svg></span><span class="layerName">'+esc(l.name||'名称未設定')+'</span>';
   pick.onclick=()=>{selected=i;renderLayers();renderProps()};div.append(pick);
   const eye=document.createElement('button');eye.className='iconBtn eye';eye.setAttribute('aria-label',l.name+(l.visible?'を非表示':'を表示'));eye.innerHTML='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>'+(l.visible?'':'<path d="M3 3L21 21"/>')+'</svg>';eye.style.opacity=l.visible?1:.45;eye.onclick=()=>mutate(()=>l.visible=!l.visible);div.append(eye);$('layers').append(div)
  }
@@ -162,41 +411,86 @@ function renderLayers(){
 const rangeField=(k,label,min,max)=>'<label class="field"><span>'+label+'</span><input class="range" aria-label="'+label+'" data-k="'+k+'" type="range" min="'+min+'" max="'+max+'" value="'+state.layers[selected][k]+'"><input class="number" aria-label="'+label+'（数値）" data-k="'+k+'" type="number" min="'+min+'" max="'+max+'" value="'+state.layers[selected][k]+'"></label>';
 const colorField=(k,label)=>'<label class="field"><span>'+label+'</span><span class="color"><span data-hex="'+k+'">'+state.layers[selected][k]+'</span><input data-k="'+k+'" aria-label="'+label+'" type="color" value="'+state.layers[selected][k]+'"></span></label>';
 const switchField=(k,label)=>'<label class="checkLabel"><input class="check" data-k="'+k+'" type="checkbox" '+(state.layers[selected][k]?'checked':'')+'>'+label+'</label>';
+function rememberDisclosures(){
+ $('properties').querySelectorAll('details[data-disclosure]').forEach(el=>{disclosureState[el.dataset.disclosure]=el.open});
+}
+function addDisclosures(){
+ const props=$('properties');
+ function setup(details,key){details.dataset.disclosure=key;details.open=disclosureState[key];details.addEventListener('toggle',()=>{if(details.isConnected)disclosureState[key]=details.open})}
+ const seed=props.querySelector('.seedrow');
+ if(seed){
+  const label=seed.previousElementSibling,details=document.createElement('details'),summary=document.createElement('summary');
+  details.className='seedDetails';summary.textContent='乱数シード';setup(details,'seed');
+  seed.before(details);details.append(summary,seed);if(label&&label.classList.contains('field'))label.remove();
+ }
+ for(const [key,title] of [['outline','縁取り'],['shadow','シャドウ']]){
+  const section=$(key+'Effects').closest('section'),details=document.createElement('details'),summary=document.createElement('summary'),indicator=document.createElement('span');
+  details.className='detailPanel';summary.append(document.createTextNode(title));indicator.className='muted';indicator.dataset.effectIndicator=key;summary.append(indicator);setup(details,key);
+  section.before(details);details.append(summary,section);section.querySelector('h3').remove();
+ }
+}
 function renderProps(){
+ rememberDisclosures();
  const l=state.layers[selected];$('selectedId').textContent=l?'Layer '+(selected+1):'';
  if(!l){$('properties').innerHTML='<div class="empty">レイヤーを追加してください。</div>';return}
  $('properties').innerHTML='<div class="propertyName"><input data-k="name" aria-label="レイヤー名" maxlength="100" value="'+esc(l.name)+'"></div>'+
- '<section class="section"><div class="sectionHead"><h3>配置</h3><select class="select" data-k="orientation" aria-label="方向"><option value="vertical" '+(l.orientation==='vertical'?'selected':'')+'>縦</option><option value="horizontal" '+(l.orientation==='horizontal'?'selected':'')+'>横</option></select></div>'+
+ (l.type==='mesh'?'<section class="section"><div class="sectionHead"><h3>網目</h3></div>'+rangeField('meshDensity','点の数（各辺）',2,12)+rangeField('meshJitter','点のばらつき %',0,100)+rangeField('meshCurve','線の曲がり %',0,100)+'<label class="field"><span>線の仕上げ</span><select class="select" data-k="meshStyle" aria-label="網目の線の仕上げ"><option value="natural" '+(l.meshStyle==='natural'?'selected':'')+'>手描き風</option><option value="legacy" '+(l.meshStyle==='legacy'?'selected':'')+'>従来</option></select></label><div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>':l.type==='wave'?'<section class="section"><div class="sectionHead"><h3>配置</h3><select class="select" data-k="orientation" aria-label="方向"><option value="vertical" '+(l.orientation==='vertical'?'selected':'')+'>縦</option><option value="horizontal" '+(l.orientation==='horizontal'?'selected':'')+'>横</option></select></div>'+
  '<label class="field"><span>曲線の種類</span><select class="select" data-k="waveMode" aria-label="曲線の種類"><option value="organic" '+(l.waveMode==='organic'?'selected':'')+'>手描き風</option><option value="regular" '+(l.waveMode==='regular'?'selected':'')+'>規則的</option></select></label>'+
  '<div style="display:flex;justify-content:flex-end;margin:5px 0 8px"><button id="organicPreset">手描き風の推奨設定</button></div>'+
  rangeField('spacing','間隔',12,140)+rangeField('jitter','ばらつき',0,48)+rangeField('amplitude','波の大きさ',0,65)+rangeField('wavelength','波の周期',40,400)+rangeField('variation','形のゆらぎ',0,100)+rangeField('offset','位置',-150,150)+
- '<div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>'+
- '<section class="section"><div class="sectionHead"><h3>線</h3></div>'+colorField('stroke','色')+rangeField('width','太さ',1,40)+rangeField('opacity','不透明度 %',0,100)+'</section>'+
+ '<div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>':(l.type==='line'?'<section class="section"><label class="field"><span>直線の配置</span><select class="select" data-k="lineMode" aria-label="直線の配置"><option value="division" '+(l.lineMode==='division'?'selected':'')+'>画面を分割</option><option value="repeat" '+(l.lineMode==='repeat'?'selected':'')+'>直線を配置</option></select></label></section>':'')+(l.type==='line'&&l.lineMode==='division'?'<section class="section"><div class="sectionHead"><h3>分割</h3></div><label class="field"><span>方向</span><select class="select" data-k="divisionDirection" aria-label="分割の方向"><option value="vertical" '+(l.divisionDirection==='vertical'?'selected':'')+'>縦</option><option value="horizontal" '+(l.divisionDirection==='horizontal'?'selected':'')+'>横</option><option value="grid" '+(l.divisionDirection==='grid'?'selected':'')+'>格子</option></select></label>'+(l.divisionDirection!=='horizontal'?rangeField('divisionsX','横の分割数',1,40):'')+(l.divisionDirection!=='vertical'?rangeField('divisionsY','縦の分割数',1,40):'')+rangeField('divisionJitter','ばらつき %',0,100)+'</section>':'<section class="section"><div class="sectionHead"><h3>配置・形状</h3></div>'+(l.type==='line'?rangeField('x1','始点 X',0,720)+rangeField('y1','始点 Y',0,720)+rangeField('x2','終点 X',0,720)+rangeField('y2','終点 Y',0,720):rangeField('cx','中心 X',0,720)+rangeField('cy','中心 Y',0,720)+rangeField('radius','半径',1,720))+'</section><section class="section"><div class="sectionHead"><h3>繰り返し</h3></div>'+rangeField('columns','横の数',1,20)+rangeField('rows','縦の数',1,20)+rangeField('spacingX','横の間隔',-720,720)+rangeField('spacingY','縦の間隔',-720,720)+rangeField('positionJitter','位置のばらつき',0,200)+'</section>')+'<section class="section"><div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>')+
+ (l.type==='line'&&l.lineMode==='division'?'<section class="section"><div class="sectionHead"><h3>線の形</h3></div><div id="divisionSpacing" class="muted" aria-live="polite"></div><label class="field"><span>種類</span><select class="select" data-k="divisionShape" aria-label="分割線の種類"><option value="straight" '+(l.divisionShape==='straight'?'selected':'')+'>直線</option><option value="regular" '+(l.divisionShape==='regular'?'selected':'')+'>規則的な波線</option><option value="organic" '+(l.divisionShape==='organic'?'selected':'')+'>手描き風</option></select></label>'+(l.divisionShape==='straight'?'':rangeField('amplitude','波の大きさ',0,65)+rangeField('wavelength','波の周期',40,400)+(l.divisionShape==='organic'?rangeField('variation','形のゆらぎ',0,100):rangeField('phaseVariation','波のずれ %',0,100))+(l.divisionShape==='organic'?'<button id="divisionPreset">自然な曲線に調整</button>':''))+'</section>':'')+
+ ((l.type==='wave'||l.type==='line'&&l.lineMode==='division')?'<section class="section">'+switchField('keepSpacing','線の間隔を保つ')+switchField('visualSpacing','太さ・縁取りを考慮')+rangeField('clearance','線のすき間 px',0,40)+'<div class="muted">オンでは必要に応じてばらつき・分割数・間隔・波の大きさを自動調整します。影と異なる方向の線は対象外です。</div><div id="spacingWarning" role="status" class="muted"></div><div id="spacingAdjustment" aria-live="polite"></div></section>':'')+
+ '<section class="section"><div class="sectionHead"><h3>線</h3></div>'+colorField('stroke','色')+rangeField('width','太さ',1,40)+(l.type==='mesh'?rangeField('meshJunction','交点のふくらみ %',0,100):l.type==='line'&&l.lineMode==='division'&&l.divisionDirection==='grid'?rangeField('divisionJunction','交点のふくらみ %',0,100):'')+rangeField('opacity','不透明度 %',0,100)+'</section>'+
  '<section class="section"><div class="sectionHead"><h3>縁取り</h3>'+switchField('outline','有効')+'</div><div class="effects" id="outlineEffects" aria-disabled="'+!l.outline+'">'+colorField('outlineColor','色')+rangeField('outlineWidth','幅',0,20)+'</div></section>'+
  '<section class="section"><div class="sectionHead"><h3>シャドウ</h3>'+switchField('shadow','有効')+'</div><div class="effects" id="shadowEffects" aria-disabled="'+!l.shadow+'">'+colorField('shadowColor','色')+rangeField('shadowOpacity','濃さ %',0,100)+rangeField('shadowX','左右',-35,35)+rangeField('shadowY','上下',-35,35)+rangeField('shadowBlur','ぼかし',0,16)+'</div></section>';
+ addDisclosures();
  updateEffectDisabled();
- $('organicPreset').onclick=()=>{mutate(()=>Object.assign(l,{waveMode:'organic',spacing:72,jitter:25,amplitude:52,wavelength:300,variation:85}));message('手描き風の推奨設定を適用しました')};
- $('randomize').onclick=()=>{mutate(()=>l.seed=Math.floor(Math.random()*2147483647));message('配置を再生成しました')};
+ updateDivisionSpacing();
+ updateAdjustment();
+ if($('divisionPreset'))$('divisionPreset').onclick=()=>{mutate(()=>{const count=l.divisionDirection==='grid'?Math.max(l.divisionsX,l.divisionsY):l.divisionDirection==='vertical'?l.divisionsX:l.divisionsY;Object.assign(l,{amplitude:Math.max(2,Math.min(40,Math.round(SIZE/count*.2))),wavelength:300,variation:65,divisionJitter:20});recordAutoSpace(l)});message('自然な曲線の設定を適用しました')};
+ if(l.type==='wave'){
+ $('organicPreset').onclick=()=>{mutate(()=>{Object.assign(l,{waveMode:'organic',spacing:72,jitter:25,amplitude:52,wavelength:300,variation:85});recordAutoSpace(l)});message('手描き風の推奨設定を適用しました')};
+ }
+ $('randomize').onclick=()=>{let adjusted=false;mutate(()=>{l.seed=Math.floor(Math.random()*2147483647);adjusted=!!recordAutoSpace(l)});message(adjusted?'配置を再生成し、間隔を自動調整しました':'配置を再生成しました')};
  $('properties').querySelectorAll('[data-k]').forEach(el=>{
   el.addEventListener('input',()=>{
-   const k=el.dataset.k;if(!pending)pending=snapshot();
+   const k=el.dataset.k;if(!pending){pending=snapshot();gestureAdjustment=null}
    if(el.type==='checkbox')l[k]=el.checked;
    else if(k in ranges){if(el.value==='')return;l[k]=clamp(el.value,...ranges[k],l[k])}
    else l[k]=el.value;
-   $('properties').querySelectorAll('[data-k="'+k+'"]').forEach(other=>{if(other!==el)other.value=l[k]});
+   const spacingKeys=['visualSpacing','width','outline','outlineWidth','clearance','spacing','jitter','offset','divisionsX','divisionsY','divisionJitter','divisionDirection','lineMode','seed'];
+   if(gestureAdjustment&&k in gestureAdjustment.before)gestureAdjustment.before[k]=l[k];
+   if(spacingKeys.includes(k)){const record=recordAutoSpace(l,gestureAdjustment);if(record){gestureAdjustment=record;message('線の間隔を自動調整しました')}}
+   $('properties').querySelectorAll('[data-k]').forEach(other=>{const key=other.dataset.k;if(other.type!=='checkbox'&&(other!==el||spacingKeys.includes(k)&&['spacing','jitter','divisionsX','divisionsY','divisionJitter'].includes(key)))other.value=l[key]});
    const hex=$('properties').querySelector('[data-hex="'+k+'"]');if(hex)hex.textContent=l[k];
-   updateEffectDisabled();renderPreview();if(k==='name'||k==='stroke'||k==='orientation')renderLayers();
+   updateEffectDisabled();updateDivisionSpacing();updateAdjustment();renderPreview();if(k==='name'||k==='stroke'||k==='orientation')renderLayers();
   });
-  el.addEventListener('change',()=>{if(el.type==='number')el.value=l[el.dataset.k];if(pending&&JSON.stringify(pending.state)!==JSON.stringify(state))push(pending);pending=null;});
+  el.addEventListener('change',()=>{if(el.type==='number')el.value=l[el.dataset.k];if(pending&&JSON.stringify(pending.state)!==JSON.stringify(state))push(pending);pending=null;gestureAdjustment=null;if(['lineMode','divisionDirection','divisionShape'].includes(el.dataset.k))renderProps();});
  });
+}
+function updateAdjustment(){
+ const el=$('spacingAdjustment'),l=state.layers[selected];if(!el||!l)return;
+ el.replaceChildren();const record=l.spacingAdjustment;if(!record)return;
+ const title=document.createElement('div');title.className='muted';title.textContent='直近の自動調整（調整時の値）';el.append(title);
+ for(const k of Object.keys(adjustmentLabels))if(k in record.before){const row=document.createElement('div');row.className='muted';row.textContent=adjustmentLabels[k]+'：'+record.before[k]+' → '+record.after[k]+(l[k]!==record.after[k]?'（現在 '+l[k]+'）':'');el.append(row)}
+ const note=document.createElement('div');note.className='muted';note.textContent='戻すと太さ・縁取りの考慮をオフにします。線が重なる場合があります。';el.append(note);
+ const button=document.createElement('button');button.type='button';button.textContent='調整前の値に戻す';button.onclick=()=>{mutate(()=>{Object.assign(l,record.before);l.visualSpacing=false;delete l.spacingAdjustment});message('調整前の値に戻しました（太さ・縁取りの考慮はオフ）')};el.append(button);
+}
+function updateDivisionSpacing(){
+ const l=state.layers[selected],el=$('divisionSpacing');if(!el||!l)return;
+ const parts=[];if(l.divisionDirection!=='horizontal')parts.push('縦線：平均 '+(SIZE/l.divisionsX).toFixed(1)+' px');if(l.divisionDirection!=='vertical')parts.push('横線：平均 '+(SIZE/l.divisionsY).toFixed(1)+' px');
+ el.textContent=parts.join(' / ')+'（基準位置の間隔）';
 }
 function updateEffectDisabled(){
  const l=state.layers[selected];if(!l)return;
- $('properties').querySelectorAll('[data-k="variation"]').forEach(el=>el.disabled=l.waveMode!=='organic');
- for(const k of ['outline','shadow']){const block=$(k+'Effects');block.setAttribute('aria-disabled',String(!l[k]));block.querySelectorAll('input').forEach(el=>el.disabled=!l[k])}
+ $('properties').querySelectorAll('[data-k="variation"]').forEach(el=>el.disabled=l.type==='wave'&&l.waveMode!=='organic');
+ $('properties').querySelectorAll('[data-k="clearance"]').forEach(el=>el.disabled=!l.visualSpacing);
+ const warning=$('spacingWarning');if(warning){const gap=minimumBaselineGap(l),needed=l.width+(l.outline?2*l.outlineWidth:0)+l.clearance;warning.textContent=l.visualSpacing&&gap<needed+0.03?'間隔が不足しています。分割数やばらつきを減らすか、間隔を広げてください。':''}
+ for(const k of ['outline','shadow']){const block=$(k+'Effects');block.setAttribute('aria-disabled',String(!l[k]));block.querySelectorAll('input').forEach(el=>el.disabled=!l[k]);const indicator=$('properties').querySelector('[data-effect-indicator="'+k+'"]');if(indicator)indicator.textContent=l[k]?'オン':'オフ'}
 }
 function renderAll(){pending=null;renderLayers();renderProps();renderPreview();history()}
-$('add').onclick=()=>mutate(()=>{const l=newLayer(state.layers.length+1);l.seed=Math.floor(Math.random()*2147483647);l.stroke='#557b93';l.width=3;l.spacing=65;l.outline=false;l.shadow=false;state.layers.push(l);selected=state.layers.length-1});
+$('add').onclick=()=>mutate(()=>{const type=$('addType').value;const l=type==='wave'?newLayer(state.layers.length+1):newTypedLayer(type,state.layers.length+1);l.seed=Math.floor(Math.random()*2147483647);l.stroke='#557b93';l.width=3;l.spacing=65;l.outline=false;l.shadow=false;state.layers.push(l);selected=state.layers.length-1});
 $('duplicate').onclick=()=>mutate(()=>{const l=clone(state.layers[selected]);l.name+=' コピー';state.layers.splice(selected+1,0,l);selected++});
 $('remove').onclick=()=>mutate(()=>{state.layers.splice(selected,1);selected=Math.min(state.layers.length-1,selected)});
 $('up').onclick=()=>mutate(()=>{[state.layers[selected],state.layers[selected+1]]=[state.layers[selected+1],state.layers[selected]];selected++});
@@ -210,6 +504,21 @@ $('redo').onclick=()=>{if(!redoStack.length)return;undoStack.push(snapshot());re
 function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000)}
 $('save').onclick=()=>{download('pattern-project.json',JSON.stringify(state,null,2),'application/json');message('プロジェクトを保存しました')};
 $('export').onclick=()=>{download('pattern.svg',svgMarkup(state),'image/svg+xml');message('SVGを書き出しました')};
+$('exportPng').onclick=async()=>{
+ const button=$('exportPng');button.disabled=true;
+ let url;
+ try{
+  // Snapshot the SVG before asynchronous rendering so the file matches the click.
+  url=URL.createObjectURL(new Blob([svgMarkup(state)],{type:'image/svg+xml;charset=utf-8'}));
+  const image=new Image();
+  await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('画像を読み込めません'));image.src=url});
+  const canvas=document.createElement('canvas');canvas.width=SIZE;canvas.height=SIZE;
+  const ctx=canvas.getContext('2d');if(!ctx)throw Error('画像を描画できません');
+  ctx.drawImage(image,0,0,SIZE,SIZE);
+  const png=await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('PNGを生成できません')),'image/png'));
+  download('pattern.png',png,'image/png');message('PNGを書き出しました');
+ }catch(err){message('PNGを書き出せません：'+err.message)}finally{if(url)URL.revokeObjectURL(url);button.disabled=false}
+};
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{if(f.size>1000000)throw Error('ファイルが大きすぎます。');const loaded=normalize(JSON.parse(await f.text()));mutate(()=>{state=loaded;selected=state.layers.length-1});message('プロジェクトを開きました')}catch(err){message('読み込めません：'+err.message)}finally{$('file').value=''}};
 $('ai').onclick=()=>{$('aiText').value='以下はPattern Studio v1の編集可能なSVGパターン設定です。指定した変更だけを反映し、配置を変える指示がない限りseed・spacing・waveMode・variationなどは維持してください。version: 1の有効なJSON（.jsonファイル）として返してください。\n\n変更したいこと：\n\n'+JSON.stringify(state,null,2);$('aiDialog').showModal()};
