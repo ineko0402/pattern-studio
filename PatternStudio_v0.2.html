@@ -252,10 +252,12 @@ function junctionMarkup(p,directions,radius,width,seed){
  }
  return d?'<path data-junction="true" fill="currentColor" stroke="currentColor" d="'+d+'"/>':'';
 }
-function divisionJunctions(l,vertical,horizontal){
+function divisionJunctions(l,vertical,horizontal,cacheEntry){
  // The division paths are polylines, so intersect the actual rendered segments.
  // X buckets avoid comparing every pair of segments on dense grids.
- const buckets=new Map(),step=8,seen=new Set(),hits=[];
+ let hits=cacheEntry&&cacheEntry.hits;
+ if(!hits){
+ const buckets=new Map(),step=8,seen=new Set();hits=[];
  function points(markup,axis){
   if(markup.startsWith('<line ')){
    const nums=[...markup.matchAll(/(?:x1|y1|x2|y2)="(-?[\d.]+)"/g)].map(m=>Number(m[1]));
@@ -282,14 +284,21 @@ function divisionJunctions(l,vertical,horizontal){
    const key=Math.round(x*20)+','+Math.round(y*20);if(!seen.has(key)){seen.add(key);hits.push({x,y,directions:[{x:rx,y:ry},{x:-rx,y:-ry},{x:sx,y:sy},{x:-sx,y:-sy}]})}
   }
  }
+ if(cacheEntry)cacheEntry.hits=hits;
+ }
  const radius=Math.min(SIZE/Math.max(l.divisionsX,l.divisionsY)*0.15,l.width*1.6*l.divisionJunction/100);
  return hits.map(p=>junctionMarkup(p,p.directions,radius,l.width,l.seed)).join('');
 }
+// Cache only geometric inputs; widths affect paths when visual spacing is on.
+const divisionPathCache=new Map();
 function divisionGeometry(l){
+ const key=JSON.stringify([l.seed,l.divisionDirection,l.divisionShape,l.divisionsX,l.divisionsY,l.divisionJitter,l.amplitude,l.wavelength,l.variation,l.phaseVariation,l.keepSpacing,l.visualSpacing,l.visualSpacing?l.width:null,l.visualSpacing?l.outline:null,l.visualSpacing?l.outlineWidth:null,l.visualSpacing?l.clearance:null]);
+ let entry=divisionPathCache.get(key);
+ if(!entry){
  const result=[],axisPaths={vertical:[],horizontal:[]};
  for(const axis of ['vertical','horizontal']){
   if(l.divisionDirection!=='grid'&&l.divisionDirection!==axis)continue;
-  const append=markup=>{result.push(markup);if(l.divisionDirection==='grid'&&l.divisionJunction>0)axisPaths[axis].push(markup)};
+  const append=markup=>{result.push(markup);if(l.divisionDirection==='grid')axisPaths[axis].push(markup)};
   const count=axis==='vertical'?l.divisionsX:l.divisionsY, gap=SIZE/count;
   const positions=[];
   for(let i=1;i<count;i++){
@@ -309,7 +318,10 @@ function divisionGeometry(l){
    }
   }
  }
- return result.join('')+(l.divisionDirection==='grid'&&l.divisionJunction>0?divisionJunctions(l,axisPaths.vertical,axisPaths.horizontal):'');
+ entry={markup:result.join(''),axisPaths};divisionPathCache.set(key,entry);
+ if(divisionPathCache.size>8)divisionPathCache.delete(divisionPathCache.keys().next().value);
+ }else{divisionPathCache.delete(key);divisionPathCache.set(key,entry)}
+ return entry.markup+(l.divisionDirection==='grid'&&l.divisionJunction>0?divisionJunctions(l,entry.axisPaths.vertical,entry.axisPaths.horizontal,entry):'');
 }
 function meshGeometry(l){
  const n=l.meshDensity-1,step=SIZE/n,random=rng(l.seed),points=[];
@@ -371,10 +383,19 @@ function meshGeometry(l){
  return paths.join('');
 }
 const layerTypes={wave:{geometry:l=>wavePaths(l).map(d=>'<path d="'+d+'"/>').join('')},line:{geometry:l=>l.lineMode==='division'?divisionGeometry(l):repeatGeometry(l,'<line x1="'+l.x1+'" y1="'+l.y1+'" x2="'+l.x2+'" y2="'+l.y2+'"/>')},circle:{geometry:l=>repeatGeometry(l,'<circle cx="'+l.cx+'" cy="'+l.cy+'" r="'+l.radius+'"/>')},mesh:{geometry:meshGeometry}};
+const layerGeometryCache=new Map();
 function layerGeometry(l){
  const renderer=layerTypes[l.type];
  if(!renderer)throw Error('未対応のレイヤー種類です：'+String(l.type));
- return renderer.geometry(l);
+ const inputs={...l};
+ for(const k of ['name','visible','stroke','opacity','outlineColor','shadow','shadowColor','shadowOpacity','shadowX','shadowY','shadowBlur','spacingAdjustment'])delete inputs[k];
+ if(!l.visualSpacing){delete inputs.outline;delete inputs.outlineWidth}
+ const widthAffectsGeometry=l.visualSpacing||l.type==='mesh'&&l.meshJunction>0||l.type==='line'&&l.lineMode==='division'&&l.divisionDirection==='grid'&&l.divisionJunction>0;
+ if(!widthAffectsGeometry)delete inputs.width;
+ const key=JSON.stringify(inputs);let geometry=layerGeometryCache.get(key);
+ if(geometry===undefined){geometry=renderer.geometry(l);layerGeometryCache.set(key,geometry);if(layerGeometryCache.size>12)layerGeometryCache.delete(layerGeometryCache.keys().next().value)}
+ else{layerGeometryCache.delete(key);layerGeometryCache.set(key,geometry)}
+ return geometry;
 }
 function svgMarkup(doc){
  const defs=[], groups=[];
@@ -398,8 +419,18 @@ function svgMarkup(doc){
  });
  return '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="'+SIZE+'" height="'+SIZE+'" viewBox="0 0 '+SIZE+' '+SIZE+'" overflow="hidden"><defs>'+defs.join('')+'</defs>'+(doc.transparent?'':'<rect width="'+SIZE+'" height="'+SIZE+'" fill="'+doc.background+'"/>')+groups.join('')+'</svg>';
 }
+let previewFrame=null,persistTimer=null;
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch{}}
-function renderPreview(){ $('preview').innerHTML=svgMarkup(state); $('count').textContent=state.layers.filter(l=>l.visible).length+' / '+state.layers.length+' レイヤー表示'; $('bg').value=state.background;$('bgHex').textContent=state.background; $('transparent').checked=state.transparent;$('bg').disabled=state.transparent; persist()}
+function flushPersist(){if(persistTimer!==null){clearTimeout(persistTimer);persistTimer=null}persist()}
+function schedulePersist(){if(persistTimer!==null)clearTimeout(persistTimer);persistTimer=setTimeout(()=>{persistTimer=null;persist()},250)}
+function renderPreview(deferPersistence=false){
+ if(previewFrame!==null){cancelAnimationFrame(previewFrame);previewFrame=null}
+ $('preview').innerHTML=svgMarkup(state); $('count').textContent=state.layers.filter(l=>l.visible).length+' / '+state.layers.length+' レイヤー表示'; $('bg').value=state.background;$('bgHex').textContent=state.background; $('transparent').checked=state.transparent;$('bg').disabled=state.transparent;
+ if(deferPersistence)schedulePersist();else flushPersist();
+}
+function schedulePreview(){if(previewFrame===null)previewFrame=requestAnimationFrame(()=>{previewFrame=null;renderPreview(true)})}
+function flushPreview(){if(previewFrame!==null)renderPreview();else flushPersist()}
+window.addEventListener('pagehide',flushPersist);
 function message(text){$('status').textContent=text}
 function history(){ $('undo').disabled=!undoStack.length;$('redo').disabled=!redoStack.length}
 function snapshot(){return {state:clone(state),selected}}
@@ -472,9 +503,9 @@ function renderProps(){
    if(spacingKeys.includes(k)){const record=recordAutoSpace(l,gestureAdjustment);if(record){gestureAdjustment=record;message('線の間隔を自動調整しました')}}
    $('properties').querySelectorAll('[data-k]').forEach(other=>{const key=other.dataset.k;if(other.type!=='checkbox'&&(other!==el||spacingKeys.includes(k)&&['spacing','jitter','divisionsX','divisionsY','divisionJitter'].includes(key)))other.value=l[key]});
    const hex=$('properties').querySelector('[data-hex="'+k+'"]');if(hex)hex.textContent=l[k];
-   updateEffectDisabled();updateDivisionSpacing();updateAdjustment();renderPreview();if(k==='name'||k==='stroke'||k==='orientation')renderLayers();
+   updateEffectDisabled();updateDivisionSpacing();updateAdjustment();schedulePreview();if(k==='name'||k==='stroke'||k==='orientation')renderLayers();
   });
-  el.addEventListener('change',()=>{if(el.type==='number')el.value=l[el.dataset.k];if(pending&&JSON.stringify(pending.state)!==JSON.stringify(state))push(pending);pending=null;gestureAdjustment=null;if(['lineMode','divisionDirection','divisionShape'].includes(el.dataset.k))renderProps();});
+  el.addEventListener('change',()=>{if(el.type==='number')el.value=l[el.dataset.k];if(pending&&JSON.stringify(pending.state)!==JSON.stringify(state))push(pending);pending=null;gestureAdjustment=null;flushPreview();if(['lineMode','divisionDirection','divisionShape'].includes(el.dataset.k))renderProps();});
  });
 }
 function updateAdjustment(){
@@ -503,8 +534,8 @@ $('duplicate').onclick=()=>mutate(()=>{const l=clone(state.layers[selected]);l.n
 $('remove').onclick=()=>mutate(()=>{state.layers.splice(selected,1);selected=Math.min(state.layers.length-1,selected)});
 $('up').onclick=()=>mutate(()=>{[state.layers[selected],state.layers[selected+1]]=[state.layers[selected+1],state.layers[selected]];selected++});
 $('down').onclick=()=>mutate(()=>{[state.layers[selected],state.layers[selected-1]]=[state.layers[selected-1],state.layers[selected]];selected--});
-$('bg').addEventListener('input',()=>{if(!pending)pending=snapshot();state.background=$('bg').value;renderPreview()});
-$('bg').addEventListener('change',()=>{if(pending&&JSON.stringify(pending.state)!==JSON.stringify(state))push(pending);pending=null});
+$('bg').addEventListener('input',()=>{if(!pending)pending=snapshot();state.background=$('bg').value;schedulePreview()});
+$('bg').addEventListener('change',()=>{if(pending&&JSON.stringify(pending.state)!==JSON.stringify(state))push(pending);pending=null;flushPreview()});
 $('transparent').onchange=()=>mutate(()=>state.transparent=$('transparent').checked);
 function restore(s){state=s.state;selected=s.selected;renderAll()}
 $('undo').onclick=()=>{if(!undoStack.length)return;redoStack.push(snapshot());restore(undoStack.pop());message('元に戻しました')};
