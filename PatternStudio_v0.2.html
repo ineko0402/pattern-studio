@@ -26,7 +26,7 @@ header{min-height:60px;background:#fff;border-bottom:1px solid var(--border);dis
 </header>
 <div class="workspace">
 <aside class="left" aria-label="レイヤー">
-<div class="panelTop"><span>レイヤー</span><select id="addType" class="select" aria-label="追加するレイヤーの種類"><option value="wave">波線</option><option value="line">直線</option><option value="circle">円</option><option value="mesh">三角網目</option></select><button class="iconBtn" id="add" aria-label="レイヤーを追加">＋</button></div>
+<div class="panelTop"><span>レイヤー</span><select id="addType" class="select" aria-label="追加するレイヤーの種類"><option value="wave">波線</option><option value="line">直線を配置</option><option value="linePattern">ライン模様</option><option value="circle">円</option><option value="mesh">三角網目</option></select><button class="iconBtn" id="add" aria-label="レイヤーを追加">＋</button></div>
 <div id="layers" class="layerlist"></div>
 <div class="layerTools"><button id="up" title="手前に移動">上へ</button><button id="down" title="奥に移動">下へ</button><button id="duplicate">複製</button><button id="remove">削除</button></div>
 <div class="doc divider">
@@ -58,12 +58,13 @@ const $=id=>document.getElementById(id);
 const clone=x=>JSON.parse(JSON.stringify(x));
 const newLayer=(n=1)=>({type:'wave',name:'波線 '+n,visible:true,seed:8241+n,orientation:'vertical',waveMode:'organic',variation:80,spacing:48,jitter:20,amplitude:11,wavelength:180,offset:0,keepSpacing:true,visualSpacing:false,clearance:2,stroke:'#242424',width:7,opacity:100,outline:true,outlineColor:'#ffffff',outlineWidth:2,shadow:true,shadowColor:'#4d7594',shadowOpacity:52,shadowX:5,shadowY:4,shadowBlur:2});
 // Legacy junction values remain in project JSON for a non-destructive round trip.
-const newTypedLayer=(type,n)=>({...newLayer(n),type,name:({wave:'波線',line:'直線',circle:'円',mesh:'三角網目'})[type]+' '+n,x1:120,y1:360,x2:600,y2:360,cx:360,cy:360,radius:160,columns:1,rows:1,spacingX:80,spacingY:80,positionJitter:0,lineMode:'division',divisionDirection:'vertical',divisionShape:'straight',divisionsX:8,divisionsY:8,divisionJitter:0,divisionJunction:0,phaseVariation:0,meshDensity:5,meshJitter:55,meshCurve:40,meshStyle:'natural',meshJunction:0});
+const newTypedLayer=(type,n)=>({...newLayer(n),type,name:({wave:'波線',line:'直線',linePattern:'ライン模様',circle:'円',mesh:'三角網目'})[type]+' '+n,x1:120,y1:360,x2:600,y2:360,cx:360,cy:360,radius:160,columns:1,rows:1,spacingX:80,spacingY:80,positionJitter:0,lineMode:type==='line'?'repeat':'division',divisionDirection:'vertical',divisionShape:'straight',divisionsX:8,divisionsY:8,divisionJitter:0,divisionJunction:0,phaseVariation:0,meshDensity:5,meshJitter:55,meshCurve:40,meshStyle:'natural',meshJunction:0});
+const isLinePattern=l=>l.type==='linePattern'||l.type==='line'&&l.lineMode==='division';
 const initial=()=>({version:1,background:'#ffffff',transparent:false,layers:[{...newLayer(),spacing:72,jitter:25,amplitude:52,wavelength:300,variation:85,stroke:'#18506b',width:2,outline:false,shadow:false}]});
 const ranges={variation:[0,100],spacing:[12,140],jitter:[0,48],amplitude:[0,65],wavelength:[40,400],offset:[-150,150],width:[1,40],opacity:[0,100],outlineWidth:[0,20],shadowOpacity:[0,100],shadowX:[-35,35],shadowY:[-35,35],shadowBlur:[0,16],seed:[0,2147483647],x1:[0,720],y1:[0,720],x2:[0,720],y2:[0,720],cx:[0,720],cy:[0,720],radius:[1,720],columns:[1,20],rows:[1,20],spacingX:[-720,720],spacingY:[-720,720],positionJitter:[0,200],divisionsX:[1,40],divisionsY:[1,40],divisionJitter:[0,100],divisionJunction:[0,100],phaseVariation:[0,100],clearance:[0,40],meshDensity:[2,12],meshJitter:[0,100],meshCurve:[0,100],meshJunction:[0,100]};
 const colors=['stroke','outlineColor','shadowColor'];
 const flags=['visible','outline','shadow'];
-const adjustmentLabels={spacing:'間隔',jitter:'ばらつき',divisionJitter:'ばらつき %',divisionsX:'横の分割数',divisionsY:'縦の分割数'};
+const adjustmentLabels={spacing:'間隔',jitter:'ばらつき',divisionJitter:'ばらつき %',divisionsX:'横の数',divisionsY:'縦の数'};
 const clamp=(v,min,max,def)=>{let n=Number(v);return Number.isFinite(n)?Math.max(min,Math.min(max,Math.round(n))):def};
 const color=(v,def)=>typeof v==='string'&&/^#[0-9a-fA-F]{6}$/.test(v)?v.toLowerCase():def;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -73,9 +74,12 @@ function normalize(raw){
  return {version:1,background:color(raw.background,'#ffffff'),transparent:raw.transparent===true,layers:raw.layers.map((o,i)=>{
   if(!o||typeof o!=='object')throw Error('不正なレイヤーが含まれています。');
   // Version 1 files written before layer types existed are wave layers.
-  const type=o.type===undefined?'wave':o.type;
-  if(!['wave','line','circle','mesh'].includes(type))throw Error('未対応のレイヤー種類です：'+String(type));
-  const l=type==='wave'?newLayer(i+1):newTypedLayer(type,i+1);l.name=typeof o.name==='string'?o.name.slice(0,100):l.name;
+  const rawType=o.type===undefined?'wave':o.type;
+  const type=rawType==='line'&&o.lineMode==='division'?'linePattern':rawType;
+  if(!['wave','line','linePattern','circle','mesh'].includes(type))throw Error('未対応のレイヤー種類です：'+String(type));
+  const l=type==='wave'?newLayer(i+1):newTypedLayer(type,i+1);
+  if(rawType==='line'&&type==='linePattern')l.name='直線 '+(i+1);
+  l.name=typeof o.name==='string'?o.name.slice(0,100):l.name;
   for(const [k,[a,b]] of Object.entries(ranges))if(k in l)l[k]=clamp(o[k],a,b,l[k]);
   for(const k of colors)l[k]=color(o[k],l[k]);
   for(const k of flags)if(typeof o[k]==='boolean')l[k]=o[k];
@@ -84,11 +88,12 @@ function normalize(raw){
   l.orientation=o.orientation==='horizontal'?'horizontal':'vertical';
   // Older v0.1 projects keep their existing regular geometry.
   l.waveMode=o.waveMode==='organic'?'organic':'regular';
-  if(type==='line'){
-   l.lineMode=o.lineMode==='division'?'division':'repeat';
+  if(type==='linePattern'){
+   l.lineMode='division';
    l.divisionDirection=['vertical','horizontal','grid'].includes(o.divisionDirection)?o.divisionDirection:'vertical';
    l.divisionShape=['straight','regular','organic'].includes(o.divisionShape)?o.divisionShape:'straight';
   }
+  if(type==='line')l.lineMode='repeat';
   if(type==='mesh'){l.meshStyle=o.meshStyle==='natural'?'natural':'legacy';if(o.meshJunction===undefined)l.meshJunction=0}
   if(o.spacingAdjustment&&typeof o.spacingAdjustment==='object'){
    const before={},after={};
@@ -159,7 +164,7 @@ function minimumBaselineGap(l,onlyAxis){
  if(l.type==='wave'){
   const random=rng(l.seed);let x=-200+l.offset,n=0;
   while(x<SIZE+220&&n<360){random();const gap=Math.max(6,l.spacing+(random()*2-1)*l.jitter);const next=x+gap;if(next<SIZE+220&&n+1<360)min=Math.min(min,gap);x=next;n++}
- }else if(l.type==='line'&&l.lineMode==='division'){
+ }else if(isLinePattern(l)){
   for(const axis of ['vertical','horizontal']){
    if(onlyAxis&&axis!==onlyAxis)continue;
    if(l.divisionDirection!=='grid'&&l.divisionDirection!==axis)continue;
@@ -172,7 +177,7 @@ function minimumBaselineGap(l,onlyAxis){
 // Keep the requested number of divisions where possible; reduce randomness
 // first, then adjust only the axes whose baseline gaps remain too small.
 function autoSpace(l){
- if(!l.visualSpacing||!(l.type==='wave'||l.type==='line'&&l.lineMode==='division'))return false;
+ if(!l.visualSpacing||!(l.type==='wave'||isLinePattern(l)))return false;
  const required=l.width+(l.outline?2*l.outlineWidth:0)+l.clearance+0.03;
  const before=[l.jitter,l.spacing,l.divisionJitter,l.divisionsX,l.divisionsY].join(',');
  if(l.type==='wave'){
@@ -298,7 +303,7 @@ function meshGeometry(l){
  }
  return paths.join('');
 }
-const layerTypes={wave:{geometry:l=>wavePaths(l).map(d=>'<path d="'+d+'"/>').join('')},line:{geometry:l=>l.lineMode==='division'?divisionGeometry(l):repeatGeometry(l,'<line x1="'+l.x1+'" y1="'+l.y1+'" x2="'+l.x2+'" y2="'+l.y2+'"/>')},circle:{geometry:l=>repeatGeometry(l,'<circle cx="'+l.cx+'" cy="'+l.cy+'" r="'+l.radius+'"/>')},mesh:{geometry:meshGeometry}};
+const layerTypes={wave:{geometry:l=>wavePaths(l).map(d=>'<path d="'+d+'"/>').join('')},line:{geometry:l=>isLinePattern(l)?divisionGeometry(l):repeatGeometry(l,'<line x1="'+l.x1+'" y1="'+l.y1+'" x2="'+l.x2+'" y2="'+l.y2+'"/>')},linePattern:{geometry:divisionGeometry},circle:{geometry:l=>repeatGeometry(l,'<circle cx="'+l.cx+'" cy="'+l.cy+'" r="'+l.radius+'"/>')},mesh:{geometry:meshGeometry}};
 const layerGeometryCache=new Map();
 function layerGeometry(l){
  const renderer=layerTypes[l.type];
@@ -352,7 +357,7 @@ function renderLayers(){
  $('layers').innerHTML='';
  for(let i=state.layers.length-1;i>=0;i--){
   const l=state.layers[i],div=document.createElement('div');div.className='layer'+(i===selected?' selected':'');
-  const icon=l.type==='line'?'<path d="M4 24 L24 4"/>':l.type==='circle'?'<circle cx="14" cy="14" r="10"/>':l.type==='mesh'?'<path d="M3 3H25V25H3Z M3 13L13 3 25 13 13 25 3 13M13 3V25 M3 13H25"/>':'<g '+(l.orientation==='horizontal'?'transform="translate(28 0) rotate(90)"':'')+'><path d="M5 1 Q12 8 5 14 Q-2 20 5 27M14 1 Q21 8 14 14 Q7 20 14 27M23 1 Q30 8 23 14 Q16 20 23 27"/></g>';
+  const icon=isLinePattern(l)?'<path d="M7 3V25 M14 3V25 M21 3V25"/>':l.type==='line'?'<path d="M4 24 L24 4"/>':l.type==='circle'?'<circle cx="14" cy="14" r="10"/>':l.type==='mesh'?'<path d="M3 3H25V25H3Z M3 13L13 3 25 13 13 25 3 13M13 3V25 M3 13H25"/>':'<g '+(l.orientation==='horizontal'?'transform="translate(28 0) rotate(90)"':'')+'><path d="M5 1 Q12 8 5 14 Q-2 20 5 27M14 1 Q21 8 14 14 Q7 20 14 27M23 1 Q30 8 23 14 Q16 20 23 27"/></g>';
   const pick=document.createElement('button');pick.className='pick';pick.setAttribute('aria-pressed',i===selected);pick.innerHTML='<span class="thumb"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="'+l.stroke+'" stroke-width="2.4" stroke-linecap="round">'+icon+'</svg></span><span class="layerName">'+esc(l.name||'名称未設定')+'</span>';
   pick.onclick=()=>{selected=i;renderLayers();renderProps()};div.append(pick);
   const eye=document.createElement('button');eye.className='iconBtn eye';eye.setAttribute('aria-label',l.name+(l.visible?'を非表示':'を表示'));eye.innerHTML='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>'+(l.visible?'':'<path d="M3 3L21 21"/>')+'</svg>';eye.style.opacity=l.visible?1:.45;eye.onclick=()=>mutate(()=>l.visible=!l.visible);div.append(eye);$('layers').append(div)
@@ -385,13 +390,13 @@ function renderProps(){
  const l=state.layers[selected];$('selectedId').textContent=l?'Layer '+(selected+1):'';
  if(!l){$('properties').innerHTML='<div class="empty">レイヤーを追加してください。</div>';return}
  $('properties').innerHTML='<div class="propertyName"><input data-k="name" aria-label="レイヤー名" maxlength="100" value="'+esc(l.name)+'"></div>'+
- (l.type==='mesh'?'<section class="section"><div class="sectionHead"><h3>網目</h3></div>'+rangeField('meshDensity','点の数（各辺）',2,12)+rangeField('meshJitter','点のばらつき %',0,100)+rangeField('meshCurve','線の曲がり %',0,100)+'<label class="field"><span>線の仕上げ</span><select class="select" data-k="meshStyle" aria-label="網目の線の仕上げ"><option value="natural" '+(l.meshStyle==='natural'?'selected':'')+'>手描き風</option><option value="legacy" '+(l.meshStyle==='legacy'?'selected':'')+'>従来</option></select></label><div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>':l.type==='wave'?'<section class="section"><div class="sectionHead"><h3>配置</h3><select class="select" data-k="orientation" aria-label="方向"><option value="vertical" '+(l.orientation==='vertical'?'selected':'')+'>縦</option><option value="horizontal" '+(l.orientation==='horizontal'?'selected':'')+'>横</option></select></div>'+
+ (l.type==='mesh'?'<section class="section"><div class="sectionHead"><h3>網目</h3></div>'+rangeField('meshDensity','点の数（各辺）',2,12)+rangeField('meshJitter','点のばらつき %',0,100)+rangeField('meshCurve','線の曲がり %',0,100)+'<div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>':l.type==='wave'?'<section class="section"><div class="sectionHead"><h3>配置</h3><select class="select" data-k="orientation" aria-label="方向"><option value="vertical" '+(l.orientation==='vertical'?'selected':'')+'>縦</option><option value="horizontal" '+(l.orientation==='horizontal'?'selected':'')+'>横</option></select></div>'+
  '<label class="field"><span>曲線の種類</span><select class="select" data-k="waveMode" aria-label="曲線の種類"><option value="organic" '+(l.waveMode==='organic'?'selected':'')+'>手描き風</option><option value="regular" '+(l.waveMode==='regular'?'selected':'')+'>規則的</option></select></label>'+
  '<div style="display:flex;justify-content:flex-end;margin:5px 0 8px"><button id="organicPreset">手描き風の推奨設定</button></div>'+
  rangeField('spacing','間隔',12,140)+rangeField('jitter','ばらつき',0,48)+rangeField('amplitude','波の大きさ',0,65)+rangeField('wavelength','波の周期',40,400)+rangeField('variation','形のゆらぎ',0,100)+rangeField('offset','位置',-150,150)+
- '<div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>':(l.type==='line'?'<section class="section"><label class="field"><span>直線の配置</span><select class="select" data-k="lineMode" aria-label="直線の配置"><option value="division" '+(l.lineMode==='division'?'selected':'')+'>画面を分割</option><option value="repeat" '+(l.lineMode==='repeat'?'selected':'')+'>直線を配置</option></select></label></section>':'')+(l.type==='line'&&l.lineMode==='division'?'<section class="section"><div class="sectionHead"><h3>分割</h3></div><label class="field"><span>方向</span><select class="select" data-k="divisionDirection" aria-label="分割の方向"><option value="vertical" '+(l.divisionDirection==='vertical'?'selected':'')+'>縦</option><option value="horizontal" '+(l.divisionDirection==='horizontal'?'selected':'')+'>横</option><option value="grid" '+(l.divisionDirection==='grid'?'selected':'')+'>格子</option></select></label>'+(l.divisionDirection!=='horizontal'?rangeField('divisionsX','横の分割数',1,40):'')+(l.divisionDirection!=='vertical'?rangeField('divisionsY','縦の分割数',1,40):'')+rangeField('divisionJitter','ばらつき %',0,100)+'</section>':'<section class="section"><div class="sectionHead"><h3>配置・形状</h3></div>'+(l.type==='line'?rangeField('x1','始点 X',0,720)+rangeField('y1','始点 Y',0,720)+rangeField('x2','終点 X',0,720)+rangeField('y2','終点 Y',0,720):rangeField('cx','中心 X',0,720)+rangeField('cy','中心 Y',0,720)+rangeField('radius','半径',1,720))+'</section><section class="section"><div class="sectionHead"><h3>繰り返し</h3></div>'+rangeField('columns','横の数',1,20)+rangeField('rows','縦の数',1,20)+rangeField('spacingX','横の間隔',-720,720)+rangeField('spacingY','縦の間隔',-720,720)+rangeField('positionJitter','位置のばらつき',0,200)+'</section>')+'<section class="section"><div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>')+
- (l.type==='line'&&l.lineMode==='division'?'<section class="section"><div class="sectionHead"><h3>線の形</h3></div><div id="divisionSpacing" class="muted" aria-live="polite"></div><label class="field"><span>種類</span><select class="select" data-k="divisionShape" aria-label="分割線の種類"><option value="straight" '+(l.divisionShape==='straight'?'selected':'')+'>直線</option><option value="regular" '+(l.divisionShape==='regular'?'selected':'')+'>規則的な波線</option><option value="organic" '+(l.divisionShape==='organic'?'selected':'')+'>手描き風</option></select></label>'+(l.divisionShape==='straight'?'':rangeField('amplitude','波の大きさ',0,65)+rangeField('wavelength','波の周期',40,400)+(l.divisionShape==='organic'?rangeField('variation','形のゆらぎ',0,100):rangeField('phaseVariation','波のずれ %',0,100))+(l.divisionShape==='organic'?'<button id="divisionPreset">自然な曲線に調整</button>':''))+'</section>':'')+
- ((l.type==='wave'||l.type==='line'&&l.lineMode==='division')?'<section class="section">'+switchField('keepSpacing','線の間隔を保つ')+switchField('visualSpacing','太さ・縁取りを考慮')+rangeField('clearance','線のすき間 px',0,40)+'<div class="muted">オンでは必要に応じてばらつき・分割数・間隔・波の大きさを自動調整します。影と異なる方向の線は対象外です。</div><div id="spacingWarning" role="status" class="muted"></div><div id="spacingAdjustment" aria-live="polite"></div></section>':'')+
+ '<div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>':(isLinePattern(l)?'<section class="section"><div class="sectionHead"><h3>配置</h3></div><label class="field"><span>方向</span><select class="select" data-k="divisionDirection" aria-label="方向"><option value="vertical" '+(l.divisionDirection==='vertical'?'selected':'')+'>縦</option><option value="horizontal" '+(l.divisionDirection==='horizontal'?'selected':'')+'>横</option><option value="grid" '+(l.divisionDirection==='grid'?'selected':'')+'>格子</option></select></label>'+(l.divisionDirection!=='horizontal'?rangeField('divisionsX','横の数',1,40):'')+(l.divisionDirection!=='vertical'?rangeField('divisionsY','縦の数',1,40):'')+rangeField('divisionJitter','ばらつき %',0,100)+'</section>':'<section class="section"><div class="sectionHead"><h3>配置・形状</h3></div>'+(l.type==='line'?rangeField('x1','始点 X',0,720)+rangeField('y1','始点 Y',0,720)+rangeField('x2','終点 X',0,720)+rangeField('y2','終点 Y',0,720):rangeField('cx','中心 X',0,720)+rangeField('cy','中心 Y',0,720)+rangeField('radius','半径',1,720))+'</section><section class="section"><div class="sectionHead"><h3>繰り返し</h3></div>'+rangeField('columns','横の数',1,20)+rangeField('rows','縦の数',1,20)+rangeField('spacingX','横の間隔',-720,720)+rangeField('spacingY','縦の間隔',-720,720)+rangeField('positionJitter','位置のばらつき',0,200)+'</section>')+'<section class="section"><div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>')+
+ (isLinePattern(l)?'<section class="section"><div class="sectionHead"><h3>線の形</h3></div><div id="divisionSpacing" class="muted" aria-live="polite"></div><label class="field"><span>種類</span><select class="select" data-k="divisionShape" aria-label="ラインの種類"><option value="straight" '+(l.divisionShape==='straight'?'selected':'')+'>直線</option><option value="regular" '+(l.divisionShape==='regular'?'selected':'')+'>規則的な波線</option><option value="organic" '+(l.divisionShape==='organic'?'selected':'')+'>手描き風</option></select></label>'+(l.divisionShape==='straight'?'':rangeField('amplitude','波の大きさ',0,65)+rangeField('wavelength','波の周期',40,400)+(l.divisionShape==='organic'?rangeField('variation','形のゆらぎ',0,100):rangeField('phaseVariation','波のずれ %',0,100))+(l.divisionShape==='organic'?'<button id="divisionPreset">自然な曲線に調整</button>':''))+'</section>':'')+
+ ((l.type==='wave'||isLinePattern(l))?'<section class="section">'+switchField('keepSpacing','線の間隔を保つ')+switchField('visualSpacing','太さ・縁取りを考慮')+rangeField('clearance','線のすき間 px',0,40)+'<div class="muted">オンでは必要に応じてばらつき・分割数・間隔・波の大きさを自動調整します。影と異なる方向の線は対象外です。</div><div id="spacingWarning" role="status" class="muted"></div><div id="spacingAdjustment" aria-live="polite"></div></section>':'')+
  '<section class="section"><div class="sectionHead"><h3>線</h3></div>'+colorField('stroke','色')+rangeField('width','太さ',1,40)+rangeField('opacity','不透明度 %',0,100)+'</section>'+
  '<section class="section"><div class="sectionHead"><h3>縁取り</h3>'+switchField('outline','有効')+'</div><div class="effects" id="outlineEffects" aria-disabled="'+!l.outline+'">'+colorField('outlineColor','色')+rangeField('outlineWidth','幅',0,20)+'</div></section>'+
  '<section class="section"><div class="sectionHead"><h3>シャドウ</h3>'+switchField('shadow','有効')+'</div><div class="effects" id="shadowEffects" aria-disabled="'+!l.shadow+'">'+colorField('shadowColor','色')+rangeField('shadowOpacity','濃さ %',0,100)+rangeField('shadowX','左右',-35,35)+rangeField('shadowY','上下',-35,35)+rangeField('shadowBlur','ぼかし',0,16)+'</div></section>';
