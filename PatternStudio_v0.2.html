@@ -241,7 +241,9 @@ function junctionMarkup(p,directions,radius,width,seed){
   const inset=Math.min(half*0.88,reach*Math.tan(angle/2)*0.8);
   const ax=p.x+a.x*reach-a.y*inset,ay=p.y+a.y*reach+a.x*inset;
   const bx=p.x+b.x*reach+b.y*inset,by=p.y+b.y*reach-b.x*inset;
-  const ca=0.42+random()*0.16,cb=0.42+random()*0.16;
+  // Keep the taper inside each stroke, while giving the ink between the
+  // strokes enough area to remain visible at normal preview scale.
+  const ca=0.20+random()*0.14,cb=0.20+random()*0.14;
   d+='M'+fmt(p.x)+' '+fmt(p.y)+' L'+fmt(ax)+' '+fmt(ay)+' C'+fmt(ax-a.x*reach*ca)+' '+fmt(ay-a.y*reach*ca)+' '+fmt(bx-b.x*reach*cb)+' '+fmt(by-b.y*reach*cb)+' '+fmt(bx)+' '+fmt(by)+' Z';
  }
  return d?'<path data-junction="true" fill="currentColor" stroke="currentColor" d="'+d+'"/>':'';
