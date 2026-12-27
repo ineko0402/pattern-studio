@@ -1,0 +1,103 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const html = fs.readFileSync(path.join(__dirname, '..', 'PatternStudio_v0.2.html'), 'utf8');
+const core = html.slice(html.indexOf('const SIZE='), html.indexOf('let state;')) +
+  html.slice(html.indexOf('function rng('), html.indexOf('function persist()'));
+// Rendering and frame scheduling live in one HTML file; provide browser stubs
+// for the latter while exercising the real geometry functions.
+const api = vm.runInNewContext(core + ';({newLayer,newTypedLayer,normalize,svgMarkup,layerGeometryCache,divisionPathCache})');
+
+function uncached(doc) {
+  api.layerGeometryCache.clear();
+  api.divisionPathCache.clear();
+  return api.svgMarkup(doc);
+}
+
+test('cached SVG matches fresh rendering after geometry and style edits', () => {
+  for (const type of ['wave', 'line', 'circle', 'mesh']) {
+    for (const visualSpacing of [false, true]) {
+      const layer = type === 'wave' ? api.newLayer() : api.newTypedLayer(type, 1);
+      Object.assign(layer, {
+        visualSpacing, seed: 8123, width: 13, outline: true, outlineWidth: 4,
+        shadow: true, divisionDirection: 'grid', divisionShape: 'organic',
+        divisionJunction: 65, meshJunction: 60, meshDensity: 6,
+        divisionsX: 8, divisionsY: 7,
+      });
+      const other = api.newTypedLayer('circle', 2);
+      const doc = {version: 1, background: '#fefffa', transparent: false, layers: [layer, other]};
+      uncached(doc);
+      for (const change of [
+        {width: 3}, {width: 22, stroke: '#abcdef'}, {outline: false},
+        {outline: true, outlineWidth: 11}, {seed: 42}, {amplitude: 31},
+        {divisionJitter: 50, meshJitter: 80}, {shadowBlur: 6, opacity: 65},
+      ]) {
+        Object.assign(layer, change);
+        const cached = api.svgMarkup(doc);
+        assert.equal(cached, uncached(doc), `${type}, visualSpacing=${visualSpacing}`);
+      }
+      const loaded = api.normalize(JSON.parse(JSON.stringify(doc)));
+      assert.equal(api.svgMarkup(loaded), uncached(loaded));
+    }
+  }
+});
+
+test('grid intersections are reused for width changes unless geometry depends on width', () => {
+  const l = api.newTypedLayer('line', 1);
+  Object.assign(l, {divisionDirection: 'grid', divisionShape: 'organic', divisionJunction: 80, visualSpacing: false});
+  const doc = {background: '#ffffff', transparent: false, layers: [l]};
+  uncached(doc);
+  const entry = [...api.divisionPathCache.values()][0];
+  assert.ok(entry.hits.length);
+  const hits = entry.hits;
+  l.width++;
+  api.svgMarkup(doc);
+  assert.equal([...api.divisionPathCache.values()][0], entry);
+  assert.equal(entry.hits, hits);
+  l.visualSpacing = true;
+  api.svgMarkup(doc);
+  const count = api.divisionPathCache.size;
+  l.width++;
+  api.svgMarkup(doc);
+  assert.equal(api.divisionPathCache.size, count + 1);
+  assert.equal(api.svgMarkup(doc), uncached(doc));
+});
+
+test('preview frames coalesce and latest state is persisted on change or page hide', () => {
+  let id = 0, renders = 0;
+  const frames = new Map(), timers = new Map(), saved = [], handlers = {};
+  const elements = {preview: {set innerHTML(_) { renders++; }}, count: {}, bg: {}, bgHex: {}, transparent: {}};
+  const context = {
+    state: {background: '#ffffff', transparent: false, layers: [{visible: true}]},
+    KEY: 'test', $: key => elements[key], svgMarkup: () => '<svg/>',
+    localStorage: {setItem: (_, value) => saved.push(JSON.parse(value))},
+    requestAnimationFrame: fn => { const n = ++id; frames.set(n, fn); return n; },
+    cancelAnimationFrame: n => frames.delete(n),
+    setTimeout: fn => { const n = ++id; timers.set(n, fn); return n; },
+    clearTimeout: n => timers.delete(n),
+    window: {addEventListener: (name, fn) => { handlers[name] = fn; }},
+  };
+  vm.createContext(context);
+  vm.runInContext(html.slice(html.indexOf('let previewFrame='), html.indexOf('function message(')), context);
+  context.schedulePreview(); context.schedulePreview(); context.schedulePreview();
+  assert.equal(frames.size, 1);
+  assert.equal(renders, 0);
+  const [frameId, callback] = [...frames][0]; frames.delete(frameId); callback();
+  assert.equal(renders, 1);
+  assert.equal(saved.length, 0);
+  assert.equal(timers.size, 1);
+  context.flushPreview();
+  assert.equal(saved.length, 1);
+  assert.equal(timers.size, 0);
+  context.schedulePreview(); context.state.background = '#123456'; context.flushPreview();
+  assert.equal(frames.size, 0);
+  assert.equal(saved.at(-1).background, '#123456');
+  context.schedulePreview();
+  const [nextId, nextCallback] = [...frames][0]; frames.delete(nextId); nextCallback();
+  context.state.background = '#abcdef'; handlers.pagehide();
+  assert.equal(saved.at(-1).background, '#abcdef');
+  assert.equal(timers.size, 0);
+});
