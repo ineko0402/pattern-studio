@@ -9,7 +9,7 @@ const core = html.slice(html.indexOf('const SIZE='), html.indexOf('let state;'))
   html.slice(html.indexOf('function rng('), html.indexOf('function persist()'));
 // Rendering and frame scheduling live in one HTML file; provide browser stubs
 // for the latter while exercising the real geometry functions.
-const api = vm.runInNewContext(core + ';({newLayer,newTypedLayer,normalize,svgMarkup,layerGeometryCache,divisionPathCache})');
+const api = vm.runInNewContext(core + ';({newLayer,newTypedLayer,normalize,svgMarkup,circleSpacingMin,layerGeometryCache,divisionPathCache})');
 const presetCore = html.slice(html.indexOf('const layerPresets='), html.indexOf('function addLayer('));
 const presets = vm.runInNewContext(core + presetCore + ';({layerPresets,makeAddedLayer,normalize,layerGeometry})');
 
@@ -37,6 +37,25 @@ function uncached(doc) {
   api.divisionPathCache.clear();
   return api.svgMarkup(doc);
 }
+
+test('circle spacing controls allow positive values while legacy negative and zero values round-trip', () => {
+  const circle = api.newTypedLayer('circle', 1);
+  assert.equal(api.circleSpacingMin(circle, 'spacingX'), 1);
+  Object.assign(circle, {seed: 4103, cx: 620, cy: 620, rows: 3, columns: 3,
+    spacingX: -125, spacingY: -90, positionJitter: 20});
+  const doc = {version: 1, background: '#ffffff', transparent: false, layers: [circle]};
+  const svg = uncached(doc);
+  const loaded = api.normalize(JSON.parse(JSON.stringify(doc)));
+  assert.equal(loaded.layers[0].spacingX, -125);
+  assert.equal(loaded.layers[0].spacingY, -90);
+  assert.equal(loaded.layers[0].seed, 4103);
+  assert.equal(api.circleSpacingMin(loaded.layers[0], 'spacingX'), -720);
+  assert.equal(uncached(loaded), svg);
+  loaded.layers[0].spacingX = 0;
+  assert.equal(api.circleSpacingMin(loaded.layers[0], 'spacingX'), 0);
+  loaded.layers[0].spacingX = 1;
+  assert.equal(api.circleSpacingMin(loaded.layers[0], 'spacingX'), 1);
+});
 
 test('cached SVG matches fresh rendering after geometry and style edits', () => {
   for (const type of ['wave', 'line', 'linePattern', 'circle', 'mesh']) {
