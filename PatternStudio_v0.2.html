@@ -119,6 +119,26 @@ let selected=state.layers.length-1, undoStack=[],redoStack=[], pending=null, ges
 // Presentation-only state: never written to a project or its undo history.
 const disclosureState={seed:false,outline:false,shadow:false};
 function rng(a){let t=a>>>0;return()=>{t=(t+0x6D2B79F5)|0;let x=Math.imul(t^t>>>15,t|1);x^=x+Math.imul(x^x>>>7,x|61);return ((x^x>>>14)>>>0)/4294967296}}
+// Keep the version 1 endpoint representation as the source of truth.
+function lineControls(l){const dx=l.x2-l.x1,dy=l.y2-l.y1;return {centerX:(l.x1+l.x2)/2,centerY:(l.y1+l.y2)/2,length:Math.hypot(dx,dy),angle:Math.atan2(dy,dx)*180/Math.PI}}
+function setLineControl(l,key,value){
+ const p=lineControls(l);p[key]=value;
+ const angle=p.angle*Math.PI/180,ux=Math.cos(angle),uy=Math.sin(angle);
+ let adjusted=false;
+ if(key==='centerX'||key==='centerY'){
+  const halfX=Math.abs(ux)*p.length/2,halfY=Math.abs(uy)*p.length/2;
+  const x=Math.max(halfX,Math.min(SIZE-halfX,p.centerX)),y=Math.max(halfY,Math.min(SIZE-halfY,p.centerY));
+  adjusted=Math.abs(x-p.centerX)>1e-7||Math.abs(y-p.centerY)>1e-7;p.centerX=x;p.centerY=y;
+ }else{
+  const maxX=Math.abs(ux)<1e-10?Infinity:2*Math.min(p.centerX,SIZE-p.centerX)/Math.abs(ux);
+  const maxY=Math.abs(uy)<1e-10?Infinity:2*Math.min(p.centerY,SIZE-p.centerY)/Math.abs(uy);
+  const length=Math.max(0,Math.min(p.length,maxX,maxY));adjusted=length+1e-7<p.length;p.length=length;
+ }
+ const dx=ux*p.length/2,dy=uy*p.length/2;
+ l.x1=clamp(p.centerX-dx,0,SIZE,l.x1);l.y1=clamp(p.centerY-dy,0,SIZE,l.y1);
+ l.x2=clamp(p.centerX+dx,0,SIZE,l.x2);l.y2=clamp(p.centerY+dy,0,SIZE,l.y2);
+ return adjusted;
+}
 // Independent smooth random fields change each line's speed, size and drift over its length.
 function naturalPath(l,base,lineIndex){
  const r=rng((l.seed^Math.imul(lineIndex+1,0x9e3779b1))>>>0);
@@ -373,6 +393,7 @@ function renderLayers(){
  $('up').disabled=selected<0||selected>=state.layers.length-1;$('down').disabled=selected<=0;$('remove').disabled=selected<0;$('duplicate').disabled=selected<0||state.layers.length>=20;$('add').disabled=state.layers.length>=20;
 }
 const rangeField=(k,label,min,max)=>{const l=state.layers[selected];if(l.type==='circle'&&['spacingX','spacingY'].includes(k))min=circleSpacingMin(l,k);return '<label class="field"><span>'+label+'</span><input class="range" aria-label="'+label+'" data-k="'+k+'" type="range" min="'+min+'" max="'+max+'" value="'+l[k]+'"><input class="number" aria-label="'+label+'（数値）" data-k="'+k+'" type="number" min="'+min+'" max="'+max+'" value="'+l[k]+'"></label>'};
+const lineField=(k,label,min,max)=>{const value=Math.round(lineControls(state.layers[selected])[k]);return '<label class="field"><span>'+label+'</span><input class="range" aria-label="'+label+'" data-line-control="'+k+'" type="range" min="'+min+'" max="'+max+'" value="'+value+'"><input class="number" aria-label="'+label+'（数値）" data-line-control="'+k+'" type="number" min="'+min+'" max="'+max+'" value="'+value+'"></label>'};
 const colorField=(k,label)=>'<label class="field"><span>'+label+'</span><span class="color"><span data-hex="'+k+'">'+state.layers[selected][k]+'</span><input data-k="'+k+'" aria-label="'+label+'" type="color" value="'+state.layers[selected][k]+'"></span></label>';
 const switchField=(k,label)=>'<label class="checkLabel"><input class="check" data-k="'+k+'" type="checkbox" '+(state.layers[selected][k]?'checked':'')+'>'+label+'</label>';
 function rememberDisclosures(){
@@ -403,7 +424,7 @@ function renderProps(){
  '<label class="field"><span>曲線の種類</span><select class="select" data-k="waveMode" aria-label="曲線の種類"><option value="organic" '+(l.waveMode==='organic'?'selected':'')+'>手描き風</option><option value="regular" '+(l.waveMode==='regular'?'selected':'')+'>規則的</option></select></label>'+
  '<div style="display:flex;justify-content:flex-end;margin:5px 0 8px"><button id="organicPreset">手描き風の推奨設定</button></div>'+
  rangeField('spacing','間隔',12,140)+rangeField('jitter','ばらつき',0,48)+rangeField('amplitude','波の大きさ',0,65)+rangeField('wavelength','波の周期',40,400)+rangeField('variation','形のゆらぎ',0,100)+rangeField('offset','位置',-150,150)+
- '<div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>':(isLinePattern(l)?'<section class="section"><div class="sectionHead"><h3>配置</h3></div><label class="field"><span>方向</span><select class="select" data-k="divisionDirection" aria-label="方向"><option value="vertical" '+(l.divisionDirection==='vertical'?'selected':'')+'>縦</option><option value="horizontal" '+(l.divisionDirection==='horizontal'?'selected':'')+'>横</option><option value="grid" '+(l.divisionDirection==='grid'?'selected':'')+'>格子</option></select></label>'+(l.divisionDirection!=='horizontal'?rangeField('divisionsX','横の数',1,40):'')+(l.divisionDirection!=='vertical'?rangeField('divisionsY','縦の数',1,40):'')+rangeField('divisionJitter','ばらつき %',0,100)+'</section>':'<section class="section"><div class="sectionHead"><h3>配置・形状</h3></div>'+(l.type==='line'?rangeField('x1','始点 X',0,720)+rangeField('y1','始点 Y',0,720)+rangeField('x2','終点 X',0,720)+rangeField('y2','終点 Y',0,720):rangeField('cx','中心 X',0,720)+rangeField('cy','中心 Y',0,720)+rangeField('radius','半径',1,720))+'</section><section class="section"><div class="sectionHead"><h3>繰り返し</h3></div>'+rangeField('columns','横の数',1,20)+rangeField('rows','縦の数',1,20)+rangeField('spacingX','横の間隔',-720,720)+rangeField('spacingY','縦の間隔',-720,720)+rangeField('positionJitter','位置のばらつき',0,200)+'</section>')+'<section class="section"><div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>')+
+ '<div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>':(isLinePattern(l)?'<section class="section"><div class="sectionHead"><h3>配置</h3></div><label class="field"><span>方向</span><select class="select" data-k="divisionDirection" aria-label="方向"><option value="vertical" '+(l.divisionDirection==='vertical'?'selected':'')+'>縦</option><option value="horizontal" '+(l.divisionDirection==='horizontal'?'selected':'')+'>横</option><option value="grid" '+(l.divisionDirection==='grid'?'selected':'')+'>格子</option></select></label>'+(l.divisionDirection!=='horizontal'?rangeField('divisionsX','横の数',1,40):'')+(l.divisionDirection!=='vertical'?rangeField('divisionsY','縦の数',1,40):'')+rangeField('divisionJitter','ばらつき %',0,100)+'</section>':'<section class="section"><div class="sectionHead"><h3>配置・形状</h3></div>'+(l.type==='line'?lineField('centerX','中心 X',0,720)+lineField('centerY','中心 Y',0,720)+lineField('length','長さ',0,1018)+lineField('angle','角度 °',-180,180):rangeField('cx','中心 X',0,720)+rangeField('cy','中心 Y',0,720)+rangeField('radius','半径',1,720))+'</section><section class="section"><div class="sectionHead"><h3>繰り返し</h3></div>'+rangeField('columns','横の数',1,20)+rangeField('rows','縦の数',1,20)+rangeField('spacingX','横の間隔',-720,720)+rangeField('spacingY','縦の間隔',-720,720)+rangeField('positionJitter','位置のばらつき',0,200)+'</section>')+'<section class="section"><div class="field"><span>乱数シード</span></div><div class="seedrow"><input class="number" aria-label="乱数シード" type="number" data-k="seed" min="0" max="2147483647" value="'+l.seed+'"><button id="randomize">再生成</button></div></section>')+
  (isLinePattern(l)?'<section class="section"><div class="sectionHead"><h3>線の形</h3></div><div id="divisionSpacing" class="muted" aria-live="polite"></div><label class="field"><span>種類</span><select class="select" data-k="divisionShape" aria-label="ラインの種類"><option value="straight" '+(l.divisionShape==='straight'?'selected':'')+'>直線</option><option value="regular" '+(l.divisionShape==='regular'?'selected':'')+'>規則的な波線</option><option value="organic" '+(l.divisionShape==='organic'?'selected':'')+'>手描き風</option></select></label>'+(l.divisionShape==='straight'?'':rangeField('amplitude','波の大きさ',0,65)+rangeField('wavelength','波の周期',40,400)+(l.divisionShape==='organic'?rangeField('variation','形のゆらぎ',0,100):rangeField('phaseVariation','波のずれ %',0,100))+(l.divisionShape==='organic'?'<button id="divisionPreset">自然な曲線に調整</button>':''))+'</section>':'')+
  ((l.type==='wave'||isLinePattern(l))?'<section class="section">'+switchField('keepSpacing','線の間隔を保つ')+switchField('visualSpacing','太さ・縁取りを考慮')+rangeField('clearance','線のすき間 px',0,40)+'<div class="muted">オンでは必要に応じてばらつき・分割数・間隔・波の大きさを自動調整します。影と異なる方向の線は対象外です。</div><div id="spacingWarning" role="status" class="muted"></div><div id="spacingAdjustment" aria-live="polite"></div></section>':'')+
  '<section class="section"><div class="sectionHead"><h3>縁取り</h3>'+switchField('outline','有効')+'</div><div class="effects" id="outlineEffects" aria-disabled="'+!l.outline+'">'+colorField('outlineColor','色')+rangeField('outlineWidth','幅',0,20)+'</div></section>'+
@@ -418,6 +439,22 @@ function renderProps(){
  $('organicPreset').onclick=()=>{mutate(()=>{Object.assign(l,{waveMode:'organic',spacing:72,jitter:25,amplitude:52,wavelength:300,variation:85});recordAutoSpace(l)});message('手描き風の推奨設定を適用しました')};
  }
  $('randomize').onclick=()=>{let adjusted=false;mutate(()=>{l.seed=Math.floor(Math.random()*2147483647);adjusted=!!recordAutoSpace(l)});message(adjusted?'配置を再生成し、間隔を自動調整しました':'配置を再生成しました')};
+ $('properties').querySelectorAll('[data-line-control]').forEach(el=>{
+  el.addEventListener('input',()=>{
+   if(el.value==='')return;
+   const key=el.dataset.lineControl,value=clamp(el.value,Number(el.min),Number(el.max),Math.round(lineControls(l)[key]));
+   if(value===Math.round(lineControls(l)[key]))return;
+   if(!pending)pending=snapshot();
+   const adjusted=setLineControl(l,key,value),controls=lineControls(l);
+   $('properties').querySelectorAll('[data-line-control]').forEach(other=>{if(other!==el||other.type==='range')other.value=Math.round(controls[other.dataset.lineControl])});
+   if(adjusted)message('アートボード内に収まるよう調整しました');else message('編集できます');
+   schedulePreview();
+  });
+  el.addEventListener('change',()=>{
+   const controls=lineControls(l);$('properties').querySelectorAll('[data-line-control]').forEach(input=>input.value=Math.round(controls[input.dataset.lineControl]));
+   if(pending&&JSON.stringify(pending.state)!==JSON.stringify(state))push(pending);pending=null;flushPreview();
+  });
+ });
  $('properties').querySelectorAll('[data-k]').forEach(el=>{
   el.addEventListener('input',()=>{
    const k=el.dataset.k;if(!pending){pending=snapshot();gestureAdjustment=null}

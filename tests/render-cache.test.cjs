@@ -9,7 +9,7 @@ const core = html.slice(html.indexOf('const SIZE='), html.indexOf('let state;'))
   html.slice(html.indexOf('function rng('), html.indexOf('function persist()'));
 // Rendering and frame scheduling live in one HTML file; provide browser stubs
 // for the latter while exercising the real geometry functions.
-const api = vm.runInNewContext(core + ';({newLayer,newTypedLayer,normalize,svgMarkup,circleSpacingMin,layerGeometryCache,divisionPathCache})');
+const api = vm.runInNewContext(core + ';({newLayer,newTypedLayer,normalize,svgMarkup,circleSpacingMin,lineControls,setLineControl,layerGeometryCache,divisionPathCache})');
 const presetCore = html.slice(html.indexOf('const layerPresets='), html.indexOf('function addLayer('));
 const presets = vm.runInNewContext(core + presetCore + ';({layerPresets,makeAddedLayer,normalize,layerGeometry})');
 
@@ -55,6 +55,35 @@ test('circle spacing controls allow positive values while legacy negative and ze
   assert.equal(api.circleSpacingMin(loaded.layers[0], 'spacingX'), 0);
   loaded.layers[0].spacingX = 1;
   assert.equal(api.circleSpacingMin(loaded.layers[0], 'spacingX'), 1);
+});
+
+test('line controls preserve legacy SVG until edited and retain the endpoint format and seed', () => {
+  const line = api.newTypedLayer('line', 1);
+  Object.assign(line, {x1: 573, y1: 67, x2: 121, y2: 444, seed: 98765,
+    columns: 3, rows: 2, positionJitter: 20});
+  const doc = {version: 1, background: '#ffffff', transparent: false, layers: [line]};
+  const svg = uncached(doc), loaded = api.normalize(JSON.parse(JSON.stringify(doc)));
+  const original = JSON.stringify(loaded.layers[0]);
+  const p = api.lineControls(loaded.layers[0]);
+  assert.equal(p.centerX, 347);
+  assert.equal(p.centerY, 255.5);
+  assert.equal(JSON.stringify(loaded.layers[0]), original);
+  assert.equal(uncached(loaded), svg);
+  const edited = loaded.layers[0];
+  api.setLineControl(edited, 'angle', 45);
+  api.setLineControl(edited, 'length', 200);
+  api.setLineControl(edited, 'centerX', 400);
+  api.setLineControl(edited, 'centerY', 380);
+  const result = api.lineControls(edited);
+  assert.ok(Math.abs(result.length - 200) < 2);
+  assert.ok(Math.abs(result.angle - 45) < 1);
+  assert.ok(Math.abs(result.centerX - 400) < 1 && Math.abs(result.centerY - 380) < 1);
+  assert.equal(edited.seed, 98765);
+  assert.equal(edited.columns, 3);
+  const editedSvg = uncached(loaded);
+  assert.equal(uncached(api.normalize(JSON.parse(JSON.stringify(loaded)))), editedSvg);
+  assert.equal(api.setLineControl(edited, 'centerX', 0), true);
+  for (const key of ['x1','x2','y1','y2']) assert.ok(edited[key] >= 0 && edited[key] <= 720);
 });
 
 test('cached SVG matches fresh rendering after geometry and style edits', () => {
