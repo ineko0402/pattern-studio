@@ -9,7 +9,7 @@ const core = html.slice(html.indexOf('const SIZE='), html.indexOf('let state;'))
   html.slice(html.indexOf('function rng('), html.indexOf('function persist()'));
 // Rendering and frame scheduling live in one HTML file; provide browser stubs
 // for the latter while exercising the real geometry functions.
-const api = vm.runInNewContext(core + ';({newLayer,newTypedLayer,normalize,svgMarkup,circleSpacingMin,lineControls,setLineControl,layerGeometryCache,divisionPathCache})');
+const api = vm.runInNewContext(core + ';({newLayer,newTypedLayer,normalize,svgMarkup,circleSpacingMin,fitCircleToCanvas,lineControls,setLineControl,layerGeometryCache,divisionPathCache})');
 const presetCore = html.slice(html.indexOf('const layerPresets='), html.indexOf('function addLayer('));
 const presets = vm.runInNewContext(core + presetCore + ';({layerPresets,makeAddedLayer,normalize,layerGeometry})');
 
@@ -55,6 +55,29 @@ test('circle spacing controls allow positive values while legacy negative and ze
   assert.equal(api.circleSpacingMin(loaded.layers[0], 'spacingX'), 0);
   loaded.layers[0].spacingX = 1;
   assert.equal(api.circleSpacingMin(loaded.layers[0], 'spacingX'), 1);
+});
+
+test('fitting circles respects chosen counts and preserves size, style and seed', () => {
+  const circle = api.newTypedLayer('circle', 1);
+  Object.assign(circle, {seed: 4321, radius: 42, columns: 4, rows: 3,
+    cx: 600, cy: 600, spacingX: -120, spacingY: -150, positionJitter: 20});
+  const saved = {version: 1, background: '#ffffff', layers: [circle]};
+  const oldSvg = uncached(saved);
+  const loaded = api.normalize(JSON.parse(JSON.stringify(saved)));
+  assert.equal(uncached(loaded), oldSvg);
+  api.fitCircleToCanvas(loaded.layers[0]);
+  const fitted = loaded.layers[0];
+  assert.equal(fitted.columns, 4); assert.equal(fitted.rows, 3);
+  assert.equal(fitted.spacingX, 180); assert.equal(fitted.spacingY, 240);
+  assert.equal(fitted.cx, 90); assert.equal(fitted.cy, 120);
+  assert.equal(fitted.radius, 42); assert.equal(fitted.seed, 4321);
+  assert.equal(fitted.positionJitter, 20);
+  const fittedSvg = uncached(loaded);
+  assert.equal(uncached(api.normalize(JSON.parse(JSON.stringify(loaded)))), fittedSvg);
+  const single = api.newTypedLayer('circle', 1);
+  api.fitCircleToCanvas(single);
+  assert.ok(single.columns > 1 && single.rows > 1);
+  assert.equal(single.seed, api.newTypedLayer('circle', 1).seed);
 });
 
 test('line controls preserve legacy SVG until edited and retain the endpoint format and seed', () => {
