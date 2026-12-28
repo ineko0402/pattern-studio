@@ -36,9 +36,10 @@ header{min-height:60px;background:#fff;border-bottom:1px solid var(--border);dis
 <label><span>背景色</span><span class="color"><span id="bgHex"></span><input id="bg" aria-label="背景色" type="color"></span></label>
 <label><span>透明</span><input id="transparent" type="checkbox" class="check"></label>
 </div>
+<div class="doc divider"><h3>繰り返し</h3><label><span>シームレス（反転）</span><input id="seamless" type="checkbox" class="check"></label><div id="seamlessInfo" class="muted" hidden>反転してつなぎ、繰り返しを表示します。書き出しは1440 × 1440 pxです。</div></div>
 </aside>
 <main class="canvasPane">
-<div class="canvasHead"><span>アートボード</span><span>720 × 720 px</span></div>
+<div class="canvasHead"><span>アートボード</span><span id="canvasSize">720 × 720 px</span></div>
 <div class="canvas"><div class="sheet" id="preview" aria-label="模様のプレビュー"></div></div>
 <div class="canvasFoot"><span id="status" role="status">編集できます</span><span id="count"></span></div>
 </main>
@@ -79,7 +80,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 function normalize(raw){
  if(!raw||raw.version!==1||!Array.isArray(raw.layers))throw Error('Pattern Studio v1のJSONではありません。');
  if(raw.layers.length>20)throw Error('レイヤーは20枚までです。');
- return {version:1,background:color(raw.background,'#ffffff'),transparent:raw.transparent===true,layers:raw.layers.map((o,i)=>{
+ return {version:1,background:color(raw.background,'#ffffff'),transparent:raw.transparent===true,...(raw.seamless===true?{seamless:true}:{}),layers:raw.layers.map((o,i)=>{
   if(!o||typeof o!=='object')throw Error('不正なレイヤーが含まれています。');
   // Version 1 files written before layer types existed are wave layers.
   const rawType=o.type===undefined?'wave':o.type;
@@ -352,7 +353,7 @@ function layerGeometry(l){
  else{layerGeometryCache.delete(key);layerGeometryCache.set(key,geometry)}
  return geometry;
 }
-function svgMarkup(doc){
+function baseSvgMarkup(doc){
  const defs=[], groups=[];
  doc.layers.forEach((l,i)=>{
   if(!l.visible)return;
@@ -370,13 +371,28 @@ function svgMarkup(doc){
  });
  return '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="'+SIZE+'" height="'+SIZE+'" viewBox="0 0 '+SIZE+' '+SIZE+'" overflow="hidden"><defs>'+defs.join('')+'</defs>'+(doc.transparent?'':'<rect width="'+SIZE+'" height="'+SIZE+'" fill="'+doc.background+'"/>')+groups.join('')+'</svg>';
 }
+function svgMarkup(doc,preview=false){
+ const base=baseSvgMarkup(doc);if(!doc.seamless)return base;
+ const tile=SIZE*2,view=preview?tile*2:tile;
+ const source=base.replace('<svg ','<svg id="seamless-source" ');
+ const use=(id,transform='')=>'<use href="#'+id+'" xlink:href="#'+id+'"'+(transform?' transform="'+transform+'"':'')+'/>';
+ const mirrored=use('seamless-source')+use('seamless-source','translate('+tile+' 0) scale(-1 1)')+use('seamless-source','translate(0 '+tile+') scale(1 -1)')+use('seamless-source','translate('+tile+' '+tile+') scale(-1 -1)');
+ const tiles=use('seamless-tile')+(preview?use('seamless-tile','translate('+tile+' 0)')+use('seamless-tile','translate(0 '+tile+')')+use('seamless-tile','translate('+tile+' '+tile+')'):'');
+ return '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+view+'" height="'+view+'" viewBox="0 0 '+view+' '+view+'" overflow="hidden"><defs>'+source+'<g id="seamless-tile">'+mirrored+'</g></defs>'+tiles+'</svg>';
+}
+function alignTileEdges(ctx,size){
+ // Mirror boundaries are identical geometrically; match raster edge pixels
+ // too, eliminating renderer-specific antialias rounding differences.
+ ctx.putImageData(ctx.getImageData(0,0,1,size),size-1,0);
+ ctx.putImageData(ctx.getImageData(0,0,size,1),0,size-1);
+}
 let previewFrame=null,persistTimer=null;
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch{}}
 function flushPersist(){if(persistTimer!==null){clearTimeout(persistTimer);persistTimer=null}persist()}
 function schedulePersist(){if(persistTimer!==null)clearTimeout(persistTimer);persistTimer=setTimeout(()=>{persistTimer=null;persist()},250)}
 function renderPreview(deferPersistence=false){
  if(previewFrame!==null){cancelAnimationFrame(previewFrame);previewFrame=null}
- $('preview').innerHTML=svgMarkup(state); $('count').textContent=state.layers.filter(l=>l.visible).length+' / '+state.layers.length+' レイヤー表示'; $('bg').value=state.background;$('bgHex').textContent=state.background; $('transparent').checked=state.transparent;$('bg').disabled=state.transparent;
+ $('preview').innerHTML=svgMarkup(state,true); $('count').textContent=state.layers.filter(l=>l.visible).length+' / '+state.layers.length+' レイヤー表示'; $('bg').value=state.background;$('bgHex').textContent=state.background; $('transparent').checked=state.transparent;$('bg').disabled=state.transparent;$('seamless').checked=state.seamless===true;$('seamlessInfo').hidden=!state.seamless;$('canvasSize').textContent=state.seamless?'繰り返しプレビュー':'720 × 720 px';
  if(deferPersistence)schedulePersist();else flushPersist();
 }
 function schedulePreview(){if(previewFrame===null)previewFrame=requestAnimationFrame(()=>{previewFrame=null;renderPreview(true)})}
@@ -557,6 +573,7 @@ $('down').onclick=()=>mutate(()=>{[state.layers[selected],state.layers[selected-
 $('bg').addEventListener('input',()=>{if(!pending)pending=snapshot();state.background=$('bg').value;schedulePreview()});
 $('bg').addEventListener('change',()=>{if(pending&&JSON.stringify(pending.state)!==JSON.stringify(state))push(pending);pending=null;flushPreview()});
 $('transparent').onchange=()=>mutate(()=>state.transparent=$('transparent').checked);
+$('seamless').onchange=()=>mutate(()=>{if($('seamless').checked)state.seamless=true;else delete state.seamless});
 function restore(s){state=s.state;selected=s.selected;renderAll()}
 $('undo').onclick=()=>{if(!undoStack.length)return;redoStack.push(snapshot());restore(undoStack.pop());message('元に戻しました')};
 $('redo').onclick=()=>{if(!redoStack.length)return;undoStack.push(snapshot());restore(redoStack.pop());message('やり直しました')};
@@ -568,12 +585,14 @@ $('exportPng').onclick=async()=>{
  let url;
  try{
   // Snapshot the SVG before asynchronous rendering so the file matches the click.
+  const exportSize=state.seamless?SIZE*2:SIZE;
   url=URL.createObjectURL(new Blob([svgMarkup(state)],{type:'image/svg+xml;charset=utf-8'}));
   const image=new Image();
   await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('画像を読み込めません'));image.src=url});
-  const canvas=document.createElement('canvas');canvas.width=SIZE;canvas.height=SIZE;
+  const canvas=document.createElement('canvas');canvas.width=exportSize;canvas.height=exportSize;
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('画像を描画できません');
-  ctx.drawImage(image,0,0,SIZE,SIZE);
+  ctx.drawImage(image,0,0,exportSize,exportSize);
+  if(exportSize!==SIZE)alignTileEdges(ctx,exportSize);
   const png=await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('PNGを生成できません')),'image/png'));
   download('pattern.png',png,'image/png');message('PNGを書き出しました');
  }catch(err){message('PNGを書き出せません：'+err.message)}finally{if(url)URL.revokeObjectURL(url);button.disabled=false}
