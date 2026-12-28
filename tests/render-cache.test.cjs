@@ -9,7 +9,7 @@ const core = html.slice(html.indexOf('const SIZE='), html.indexOf('let state;'))
   html.slice(html.indexOf('function rng('), html.indexOf('function persist()'));
 // Rendering and frame scheduling live in one HTML file; provide browser stubs
 // for the latter while exercising the real geometry functions.
-const api = vm.runInNewContext(core + ';({newLayer,newTypedLayer,normalize,svgMarkup,circleSpacingMin,fitCircleToCanvas,lineControls,setLineControl,layerGeometryCache,divisionPathCache})');
+const api = vm.runInNewContext(core + ';({newLayer,newTypedLayer,normalize,svgMarkup,alignTileEdges,circleSpacingMin,fitCircleToCanvas,lineControls,setLineControl,layerGeometryCache,divisionPathCache})');
 const presetCore = html.slice(html.indexOf('const layerPresets='), html.indexOf('function addLayer('));
 const presets = vm.runInNewContext(core + presetCore + ';({layerPresets,makeAddedLayer,normalize,layerGeometry})');
 
@@ -29,6 +29,39 @@ test('preset previews use reproducible editable geometry that survives JSON and 
       assert.equal(presets.layerGeometry(loaded), geometry);
     }
     assert.equal(geometries.size, presets.layerPresets[type].length);
+  }
+});
+
+test('seamless mirror tile preserves legacy documents, seed and preview/export dimensions', () => {
+  const layer = api.newTypedLayer('mesh', 1);
+  Object.assign(layer, {seed: 98765, meshJitter: 70, shadow: true});
+  const oldDoc = {version: 1, background: '#ffffff', transparent: false, layers: [layer]};
+  const oldSvg = api.svgMarkup(oldDoc);
+  assert.equal(api.svgMarkup(api.normalize(JSON.parse(JSON.stringify(oldDoc)))), oldSvg);
+  const doc = api.normalize({...oldDoc, seamless: true});
+  assert.equal(doc.seamless, true);
+  assert.equal(doc.layers[0].seed, 98765);
+  const tile = api.svgMarkup(doc), preview = api.svgMarkup(doc, true);
+  assert.match(tile, /viewBox="0 0 1440 1440"/);
+  assert.match(preview, /viewBox="0 0 2880 2880"/);
+  assert.equal((tile.match(/href="#seamless-source"/g) || []).length, 8);
+  assert.equal((preview.match(/href="#seamless-tile"/g) || []).length, 8);
+  assert.match(tile, /translate\(1440 0\) scale\(-1 1\)/);
+  assert.match(tile, /translate\(0 1440\) scale\(1 -1\)/);
+  assert.equal(api.svgMarkup(api.normalize(JSON.parse(JSON.stringify(doc)))), tile);
+  assert.equal(api.svgMarkup({...doc, seamless: false}), oldSvg);
+});
+
+test('PNG tile edge correction copies both colors and transparency', () => {
+  const size = 4, pixels = Array.from({length: size}, (_, y) => Array.from({length: size}, (_, x) => [x, y, x+y, 100+x+y]));
+  const ctx = {
+    getImageData(x,y,w,h) { return {data: Array.from({length:h}, (_, row) => Array.from({length:w}, (_, col) => [...pixels[y+row][x+col]]))}; },
+    putImageData(image,x,y) { image.data.forEach((row,dy) => row.forEach((color,dx) => { pixels[y+dy][x+dx] = color; })); },
+  };
+  api.alignTileEdges(ctx,size);
+  for(let i=0;i<size;i++){
+    assert.deepEqual(pixels[i][0],pixels[i][size-1]);
+    assert.deepEqual(pixels[0][i],pixels[size-1][i]);
   }
 });
 
@@ -205,7 +238,7 @@ test('old mesh keeps its legacy rendering and new mesh uses natural curves', () 
 test('preview frames coalesce and latest state is persisted on change or page hide', () => {
   let id = 0, renders = 0;
   const frames = new Map(), timers = new Map(), saved = [], handlers = {};
-  const elements = {preview: {set innerHTML(_) { renders++; }}, count: {}, bg: {}, bgHex: {}, transparent: {}};
+  const elements = {preview: {set innerHTML(_) { renders++; }}, count: {}, bg: {}, bgHex: {}, transparent: {}, seamless: {}, seamlessInfo: {}, canvasSize: {}};
   const context = {
     state: {background: '#ffffff', transparent: false, layers: [{visible: true}]},
     KEY: 'test', $: key => elements[key], svgMarkup: () => '<svg/>',
