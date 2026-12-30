@@ -9,7 +9,7 @@ const core = html.slice(html.indexOf('const SIZE='), html.indexOf('let state;'))
   html.slice(html.indexOf('function rng('), html.indexOf('function persist()'));
 // Rendering and frame scheduling live in one HTML file; provide browser stubs
 // for the latter while exercising the real geometry functions.
-const api = vm.runInNewContext(core + ';({newLayer,newTypedLayer,normalize,svgMarkup,alignTileEdges,circleSpacingMin,fitCircleToCanvas,lineControls,setLineControl,layerGeometryCache,divisionPathCache})');
+const api = vm.runInNewContext(core + ';({newLayer,newTypedLayer,normalize,prepareAiCandidate,aiDocumentDiff,svgMarkup,alignTileEdges,circleSpacingMin,fitCircleToCanvas,lineControls,setLineControl,layerGeometryCache,divisionPathCache})');
 const presetCore = html.slice(html.indexOf('const layerPresets='), html.indexOf('function addLayer('));
 const presets = vm.runInNewContext(core + presetCore + ';({layerPresets,makeAddedLayer,normalize,layerGeometry})');
 
@@ -70,6 +70,48 @@ function uncached(doc) {
   api.divisionPathCache.clear();
   return api.svgMarkup(doc);
 }
+
+test('AI review compares normalized changes without mutating the project or losing an omitted seed', () => {
+  const line = api.newTypedLayer('line', 1);
+  Object.assign(line, {name:'線', seed:98765, columns:3, rows:2, positionJitter:25});
+  const current = api.normalize({version:1, background:'#ffffff', layers:[line]});
+  const original = JSON.stringify(current), response = JSON.parse(original);
+  response.layers[0].stroke = '#ff3388';
+  delete response.layers[0].seed;
+  response.layers[0].unrecognized = 'ignored';
+  const result = api.prepareAiCandidate('```json\n'+JSON.stringify(response)+'\n```',current);
+  assert.equal(JSON.stringify(current), original);
+  assert.equal(result.candidate.layers[0].seed, 98765);
+  assert.ok(result.notes.some(note=>note.includes('seed')));
+  assert.ok(result.notes.some(note=>note.includes('unrecognized')));
+  const changes = api.aiDocumentDiff(current,result.candidate);
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].key, 'stroke');
+  assert.equal(changes[0].before, line.stroke);
+  assert.equal(changes[0].after, '#ff3388');
+  assert.equal(uncached(api.normalize(JSON.parse(JSON.stringify(result.candidate)))), uncached(result.candidate));
+});
+
+test('AI review rejects unsafe seed omissions and exposes reorder, additions and changed seeds', () => {
+  const a=api.newTypedLayer('mesh',1),b=api.newTypedLayer('circle',2);
+  Object.assign(a,{name:'網',seed:123}); Object.assign(b,{name:'円',seed:456});
+  const current=api.normalize({version:1,layers:[a,b]});
+  const reordered=JSON.parse(JSON.stringify(current));reordered.layers.reverse();
+  delete reordered.layers[0].seed;
+  const result=api.prepareAiCandidate(JSON.stringify(reordered),current);
+  assert.equal(result.candidate.layers[0].seed,456);
+  const changes=api.aiDocumentDiff(current,result.candidate);
+  assert.ok(changes.some(c=>c.key==='seed'));
+  assert.ok(changes.some(c=>c.key==='name'));
+  const added=JSON.parse(JSON.stringify(current));added.layers.push({...a,name:'新しい網'});delete added.layers[2].seed;
+  assert.throws(()=>api.prepareAiCandidate(JSON.stringify(added),current),/seedがありません/);
+  added.layers[2].seed=-1;
+  assert.throws(()=>api.prepareAiCandidate(JSON.stringify(added),current),/seedは/);
+  added.layers[2].seed=789;
+  const newCandidate=api.prepareAiCandidate(JSON.stringify(added),current).candidate;
+  assert.ok(api.aiDocumentDiff(current,newCandidate).some(c=>c.key==='レイヤー'&&c.after.seed===789));
+  assert.throws(()=>api.prepareAiCandidate('{not json',current),/JSONを読み取れません/);
+});
 
 test('circle spacing controls allow positive values while legacy negative and zero values round-trip', () => {
   const circle = api.newTypedLayer('circle', 1);
