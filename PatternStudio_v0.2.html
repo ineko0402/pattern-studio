@@ -15,6 +15,7 @@ header{min-height:60px;background:#fff;border-bottom:1px solid var(--border);dis
 .detailPanel{border-top:1px solid var(--border)}.detailPanel>summary,.seedDetails>summary{cursor:pointer;list-style:none;font-weight:650;display:flex;align-items:center;gap:8px;min-height:44px}.detailPanel>summary{padding:0 15px}.detailPanel>summary::-webkit-details-marker,.seedDetails>summary::-webkit-details-marker{display:none}.detailPanel>summary::before,.seedDetails>summary::before{content:'▸';font-size:12px;transition:transform .15s}.detailPanel[open]>summary::before,.seedDetails[open]>summary::before{transform:rotate(90deg)}.detailPanel>summary:focus-visible,.seedDetails>summary:focus-visible{outline:2px solid #006cdb;outline-offset:-2px}.detailPanel>summary .muted{margin-left:auto;font-weight:400}.detailPanel>.section{border:0;padding-top:0}.seedDetails{margin-top:4px}.seedDetails>summary{font-size:13px}.seedDetails .seedrow{margin:0 0 6px}
 .presetGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.presetCard{padding:7px;text-align:left;white-space:normal;display:flex;flex-direction:column;gap:7px}.presetCard svg{display:block;width:100%;aspect-ratio:1;background:#fff;border:1px solid var(--border);border-radius:4px}.presetCard span{padding:0 2px 3px;font-size:13px}.presetDialog{max-height:calc(100dvh - 32px);overflow:auto}@media(max-width:440px){.presetGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .strokePalette{display:flex;gap:8px;flex-wrap:wrap;padding:3px 0 8px}.strokeSwatch{width:28px;height:28px;min-height:0;padding:0;border:1px solid #0003;border-radius:50%;background:var(--swatch)}.strokeSwatch:hover:not(:disabled){background:var(--swatch);outline:2px solid #999;outline-offset:2px}.strokeSwatch[aria-pressed=true]{outline:2px solid #333;outline-offset:2px}.strokeControls .range{flex:1;width:auto}.strokeControls .color input{width:44px;height:34px}
+.aiReviewDialog{width:min(920px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto}.aiReviewDialog textarea{height:120px}.aiCompare{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.aiCompare figure{margin:0;min-width:0}.aiCompare figcaption{font-weight:650;margin-bottom:5px}.aiCompare img{display:block;width:100%;max-height:250px;aspect-ratio:1;object-fit:contain;background:repeating-conic-gradient(#e2e2e2 0% 25%,#f4f4f4 0% 50%) 50% / 16px 16px;border:1px solid var(--border)}.aiChanges{max-height:240px;overflow:auto;border:1px solid var(--border);border-radius:6px;padding:8px 12px;margin-top:10px}.aiChanges ul{margin:4px 0;padding-left:20px}.aiChanges li{overflow-wrap:anywhere;margin:5px 0}.aiReviewStatus{min-height:1.5em;margin:8px 0;color:#555;white-space:pre-wrap}.aiReviewStatus.error{color:#a12727}@media(max-width:440px){.aiCompare{gap:6px}.aiCompare img{max-height:180px}}
 </style>
 </head>
 <body>
@@ -22,7 +23,7 @@ header{min-height:60px;background:#fff;border-bottom:1px solid var(--border);dis
 <div class="brand"><svg class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 2C14 8 -4 16 5 22M12 2C21 8 3 16 12 22M19 2C28 8 10 16 19 22"/></svg>Pattern Studio <span class="muted">v0.2</span></div>
 <div class="toolbar">
 <button id="undo" title="元に戻す">元に戻す</button><button id="redo" title="やり直す">やり直す</button><span class="separator"></span>
-<button id="load">開く</button><button id="save">プロジェクト保存</button><button id="ai">AIに渡す</button><button id="exportPng">PNG書き出し</button><button id="export" class="primary">SVG書き出し</button>
+<button id="load">開く</button><button id="save">プロジェクト保存</button><button id="ai">AIに渡す</button><button id="aiReview">AIの変更を確認</button><button id="exportPng">PNG書き出し</button><button id="export" class="primary">SVG書き出し</button>
 <input type="file" accept=".json,application/json" id="file" hidden>
 </div>
 </header>
@@ -54,9 +55,17 @@ header{min-height:60px;background:#fff;border-bottom:1px solid var(--border);dis
 </dialog>
 <dialog id="aiDialog" class="dialog">
 <h2>AIに渡す</h2>
-<p>このデータをChatGPTやCodexに渡して、直したいことを追加してください。返ってきたJSONを「開く」で読み込めます。アプリ内にAIは接続していません。</p>
+<p>このデータをChatGPTやCodexに渡して、直したいことを追加してください。返ってきたJSONは「AIの変更を確認」から確認できます。アプリ内にAIは接続していません。</p>
 <textarea id="aiText" aria-label="AIに渡すテキスト" readonly></textarea>
 <div class="actions"><button id="closeAi">閉じる</button><button id="copyAi" class="primary">テキストをコピー</button></div>
+</dialog>
+<dialog id="aiReviewDialog" class="dialog aiReviewDialog" aria-labelledby="aiReviewTitle">
+<h2 id="aiReviewTitle">AIの変更を確認</h2>
+<textarea id="aiReply" aria-label="AIが返したJSON" placeholder="AIが返したJSONを貼り付け"></textarea>
+<div class="actions"><button id="aiChooseFile" type="button">JSONを選ぶ</button><input id="aiReplyFile" type="file" accept=".json,application/json" hidden><button id="aiCompare" type="button">変更を確認</button></div>
+<div id="aiReviewStatus" class="aiReviewStatus" role="status" aria-live="polite"></div>
+<div id="aiReviewResult" hidden><div class="aiCompare"><figure><figcaption>変更前</figcaption><img id="aiBefore" alt="変更前の模様"></figure><figure><figcaption>変更後</figcaption><img id="aiAfter" alt="変更後の模様"></figure></div><div class="aiChanges"><strong>変更内容</strong><div class="muted">レイヤーは背面から順に比較します。</div><ul id="aiChangeList"></ul></div></div>
+<div class="actions"><button id="aiReviewClose" type="button">キャンセル</button><button id="aiApply" class="primary" type="button" disabled>適用</button></div>
 </dialog>
 <script>
 'use strict';
@@ -113,6 +122,39 @@ function normalize(raw){
   }
   return l;
  })};
+}
+// AI review uses the same v1 loader as project files and never changes state.
+function prepareAiCandidate(text,current){
+ if(text.length>1000000)throw Error('JSONが大きすぎます。');
+ let source=text.trim();const fenced=source.match(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*$/i);if(fenced)source=fenced[1];
+ let raw;try{raw=JSON.parse(source)}catch{throw Error('JSONを読み取れません。内容を確認してください。')}
+ const candidate=normalize(raw),notes=[],ignored=[];
+ const topFields=new Set(['version','background','transparent','seamless','layers']);
+ for(const key of Object.keys(raw))if(!topFields.has(key))ignored.push('全体：'+key);
+ raw.layers.forEach((layer,i)=>{
+  const result=candidate.layers[i];
+  if(layer.seed===undefined){
+   const matches=current.layers.filter(existing=>existing.type===result.type&&typeof layer.name==='string'&&existing.name===layer.name);
+   if(matches.length!==1)throw Error('レイヤー '+(i+1)+' のseedがありません。同名・同種類の既存レイヤーを一意に特定できません。seedを指定してください。');
+   result.seed=matches[0].seed;notes.push('レイヤー '+(i+1)+' のseedを既存レイヤーから維持しました。');
+  }else if(typeof layer.seed!=='number'||!Number.isInteger(layer.seed)||layer.seed<0||layer.seed>2147483647){
+   throw Error('レイヤー '+(i+1)+' のseedは0〜2147483647の整数で指定してください。');
+  }
+  for(const key of Object.keys(layer))if(!Object.prototype.hasOwnProperty.call(result,key))ignored.push('レイヤー '+(i+1)+'：'+key);
+ });
+ if(ignored.length)notes.push('未対応の項目は適用されません：'+ignored.join('、'));
+ return {candidate,notes};
+}
+function aiDocumentDiff(before,after){
+ const changes=[],add=(where,key,oldValue,newValue)=>{if(JSON.stringify(oldValue)!==JSON.stringify(newValue))changes.push({where,key,before:oldValue,after:newValue})};
+ for(const key of ['background','transparent','seamless'])add('全体',key,key==='seamless'?before[key]===true:before[key],key==='seamless'?after[key]===true:after[key]);
+ for(let i=0;i<Math.max(before.layers.length,after.layers.length);i++){
+  const oldLayer=before.layers[i],newLayer=after.layers[i],sameName=oldLayer&&newLayer&&oldLayer.name&&oldLayer.name===newLayer.name;
+  const where='レイヤー '+(i+1)+(sameName?'（'+oldLayer.name+'）':'');
+  if(!oldLayer||!newLayer){add(where,'レイヤー',oldLayer,newLayer);continue}
+  for(const key of new Set([...Object.keys(oldLayer),...Object.keys(newLayer)]))add(where,key,oldLayer[key],newLayer[key]);
+ }
+ return changes;
 }
 let state;
 try{state=normalize(JSON.parse(localStorage.getItem(KEY)))}catch{state=initial()}
@@ -602,6 +644,45 @@ $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{if(f.si
 $('ai').onclick=()=>{$('aiText').value='以下はPattern Studio v1の編集可能なSVGパターン設定です。指定した変更だけを反映し、配置を変える指示がない限りseed・spacing・waveMode・variationなどは維持してください。version: 1の有効なJSON（.jsonファイル）として返してください。\n\n変更したいこと：\n\n'+JSON.stringify(state,null,2);$('aiDialog').showModal()};
 $('closeAi').onclick=()=>$('aiDialog').close();
 $('copyAi').onclick=async()=>{try{await navigator.clipboard.writeText($('aiText').value)}catch{$('aiText').focus();$('aiText').select();if(!document.execCommand('copy')){message('テキストを選択しました。Ctrl+Cでコピーしてください');return}}$('aiDialog').close();message('AI用テキストをコピーしました')};
+const aiFieldLabels={background:'背景色',transparent:'背景の透明',seamless:'シームレス',name:'名前',type:'種類',visible:'表示',seed:'乱数シード',stroke:'線の色',width:'線の太さ',opacity:'不透明度',outline:'縁取り',outlineColor:'縁取りの色',outlineWidth:'縁取りの幅',shadow:'影',shadowColor:'影の色',shadowOpacity:'影の濃さ',shadowX:'影の左右',shadowY:'影の上下',shadowBlur:'影のぼかし',spacing:'間隔',jitter:'ばらつき',variation:'形のゆらぎ',amplitude:'波の大きさ',wavelength:'波の周期',waveMode:'曲線の種類',orientation:'方向',offset:'位置',keepSpacing:'線の間隔を保つ',visualSpacing:'太さ・縁取りを考慮',clearance:'線のすき間',divisionDirection:'分割方向',divisionShape:'線の形',divisionJitter:'分割のばらつき',divisionsX:'横の分割数',divisionsY:'縦の分割数',phaseVariation:'波のずれ',radius:'半径',cx:'中心 X',cy:'中心 Y',x1:'始点 X',y1:'始点 Y',x2:'終点 X',y2:'終点 Y',columns:'横の数',rows:'縦の数',spacingX:'横の間隔',spacingY:'縦の間隔',positionJitter:'位置のばらつき',meshDensity:'網目の点の数',meshJitter:'点のばらつき',meshCurve:'線の曲がり',meshStyle:'網目の描画形式',lineMode:'直線の配置形式',spacingAdjustment:'間隔の調整履歴'};
+let aiDraft=null,aiPreviewUrls=[],aiLoadSequence=0;
+function clearAiReview(){
+ aiDraft=null;$('aiApply').disabled=true;$('aiReviewResult').hidden=true;
+ for(const url of aiPreviewUrls)URL.revokeObjectURL(url);aiPreviewUrls=[];
+ $('aiBefore').removeAttribute('src');$('aiAfter').removeAttribute('src');
+}
+function aiStatus(text,error=false){$('aiReviewStatus').textContent=text;$('aiReviewStatus').classList.toggle('error',error)}
+function aiValue(value){if(value===undefined)return 'なし';if(value===true)return 'オン';if(value===false)return 'オフ';return JSON.stringify(value)}
+$('aiReview').onclick=()=>{flushPreview();aiLoadSequence++;clearAiReview();$('aiReply').value='';aiStatus('');$('aiReviewDialog').showModal()};
+$('aiReviewClose').onclick=()=>$('aiReviewDialog').close();
+$('aiReviewDialog').addEventListener('close',()=>{aiLoadSequence++;clearAiReview();aiStatus('')});
+$('aiReply').addEventListener('input',()=>{aiLoadSequence++;clearAiReview();aiStatus('')});
+$('aiChooseFile').onclick=()=>$('aiReplyFile').click();
+$('aiReplyFile').onchange=async()=>{
+ const file=$('aiReplyFile').files[0];if(!file)return;const sequence=++aiLoadSequence;clearAiReview();
+ try{if(file.size>1000000)throw Error('JSONが大きすぎます。');const text=await file.text();if(sequence!==aiLoadSequence||!$('aiReviewDialog').open)return;clearAiReview();$('aiReply').value=text;aiStatus('JSONを読み込みました。「変更を確認」を押してください。')}
+ catch(err){if(sequence===aiLoadSequence&&$('aiReviewDialog').open)aiStatus('読み込めません：'+err.message,true)}finally{$('aiReplyFile').value=''}
+};
+$('aiCompare').onclick=()=>{
+ aiLoadSequence++;clearAiReview();aiStatus('');
+ try{
+  const before=clone(state),result=prepareAiCandidate($('aiReply').value,before),changes=aiDocumentDiff(before,result.candidate);
+  const list=$('aiChangeList');list.replaceChildren();
+  for(const change of changes){const li=document.createElement('li');if(change.key==='レイヤー'){const layer=change.after||change.before;li.textContent=change.where+'・'+(change.after?'追加':'削除')+'：'+(layer.name||'名称未設定')+'（'+layer.type+'、seed '+layer.seed+'）'}else li.textContent=change.where+'・'+(aiFieldLabels[change.key]||change.key)+'：'+aiValue(change.before)+' → '+aiValue(change.after);list.append(li)}
+  if(!changes.length){const li=document.createElement('li');li.textContent='変更はありません。';list.append(li)}
+  for(const [id,doc] of [['aiBefore',before],['aiAfter',result.candidate]]){const url=URL.createObjectURL(new Blob([svgMarkup(doc,true)],{type:'image/svg+xml;charset=utf-8'}));aiPreviewUrls.push(url);$(id).src=url}
+  const seedChanges=changes.filter(change=>change.key==='seed').length;
+  if(seedChanges)result.notes.unshift('乱数シードが変わる項目があります。変更内容を確認してください。');
+  aiDraft={candidate:result.candidate,original:JSON.stringify(state)};$('aiReviewResult').hidden=false;$('aiApply').disabled=!changes.length;
+  aiStatus([changes.length+'件の変更',...result.notes].join('\n'));
+ }catch(err){clearAiReview();aiStatus(err.message,true)}
+};
+$('aiApply').onclick=()=>{
+ if(!aiDraft)return;
+ if(JSON.stringify(state)!==aiDraft.original){clearAiReview();aiStatus('編集中のデータが変わりました。もう一度「変更を確認」してください。',true);return}
+ const candidate=aiDraft.candidate;$('aiReviewDialog').close();
+ mutate(()=>{state=candidate;selected=Math.min(Math.max(selected,0),state.layers.length-1)});message('AIの変更を適用しました');
+};
 renderAll();
 </script>
 </body></html>
